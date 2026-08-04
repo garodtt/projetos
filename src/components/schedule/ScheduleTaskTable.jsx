@@ -1,4 +1,5 @@
 import { formatDate } from '../../utils/format';
+import { ClockIcon } from '../icons/Icons';
 
 const DURATION_UNITS = [
   { value: 'horas', label: 'Horas' },
@@ -21,9 +22,12 @@ export default function ScheduleTaskTable({
   onDurationValueChange,
   onDurationValueBlur,
   onDurationUnitChange,
+  onDailyHoursChange,
   onStartDateChange,
   onColorChange,
-  onProgressChange,
+  onEditChecklist,
+  onAssigneeChange,
+  userOptions,
   onEditResources,
   onActualStartChange,
   onActualEndChange,
@@ -48,6 +52,7 @@ export default function ScheduleTaskTable({
           {showActual && <th>Término Real</th>}
           <th>Predecessoras</th>
           <th>Progresso</th>
+          <th>Responsável</th>
           <th>Recursos</th>
           <th>Cor</th>
           <th></th>
@@ -95,6 +100,16 @@ export default function ScheduleTaskTable({
                   <select value={task.duration_unit} onChange={e => onDurationUnitChange(task, e.target.value)}>
                     {DURATION_UNITS.map(u => <option key={u.value} value={u.value}>{u.label}</option>)}
                   </select>
+                  {task.duration_unit === 'horas' && (
+                    <button
+                      type="button"
+                      className="icon-btn"
+                      title={task.daily_hours_override ? `${task.daily_hours_override}h/dia nesta tarefa (clique pra mudar)` : 'Definir horas/dia dedicadas a esta tarefa'}
+                      onClick={() => onDailyHoursChange(task)}
+                    >
+                      <ClockIcon width={13} height={13} />
+                    </button>
+                  )}
                 </div>
               </td>
               <td>
@@ -122,17 +137,17 @@ export default function ScheduleTaskTable({
                 />
               </td>
               <td>
-                <div className="schedule-duration-cell">
-                  <input
-                    type="number"
-                    min="0"
-                    max="100"
-                    step="5"
-                    value={task.progress_percent ?? 0}
-                    onChange={e => onProgressChange(task, e.target.value)}
-                  />
-                  <span>%</span>
-                </div>
+                <button type="button" className="secondary small schedule-resources-btn" onClick={() => onEditChecklist(task)} title="Ver/editar checklist">
+                  {(task.checklist || []).length
+                    ? `${task.progress_percent ?? 0}% (${(task.checklist || []).filter(i => i.done).length}/${(task.checklist || []).length})`
+                    : 'Sem checklist'}
+                </button>
+              </td>
+              <td>
+                <select value={task.assignee_id || ''} onChange={e => onAssigneeChange(task, e.target.value || null)}>
+                  <option value="">—</option>
+                  {userOptions.map(u => <option key={u.id} value={u.id}>{u.email}</option>)}
+                </select>
               </td>
               <td>
                 <button type="button" className="secondary small schedule-resources-btn" onClick={() => onEditResources(task)}>

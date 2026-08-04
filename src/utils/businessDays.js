@@ -103,18 +103,18 @@ export function resolveBusinessDayChoice(dateStr, calendar) {
   return proceed ? snapped : dateStr;
 }
 
-export function durationToCalendarDays(value, unit, calendar) {
+export function durationToCalendarDays(value, unit, calendar, dailyHoursOverride) {
   const n = Number(value) || 0;
   if (unit === 'semanas') return n * 7;
   if (unit === 'horas') {
-    const dailyHours = calendar?.settings?.daily_working_hours || 8;
+    const dailyHours = Number(dailyHoursOverride) || calendar?.settings?.daily_working_hours || 8;
     return Math.max(1, Math.ceil(n / dailyHours));
   }
   return n;
 }
 
-export function computeEndDateWithCalendar(startDate, durationValue, durationUnit, calendar) {
-  const days = durationToCalendarDays(durationValue, durationUnit, calendar);
+export function computeEndDateWithCalendar(startDate, durationValue, durationUnit, calendar, dailyHoursOverride) {
+  const days = durationToCalendarDays(durationValue, durationUnit, calendar, dailyHoursOverride);
   return addBusinessDays(startDate, days, calendar);
 }
 

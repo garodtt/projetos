@@ -6,7 +6,9 @@ import ScheduleTaskTable from './ScheduleTaskTable';
 import GanttChart from './GanttChart';
 import NewScheduleTaskModal from './NewScheduleTaskModal';
 import TaskResourcesModal from './TaskResourcesModal';
+import TaskChecklistModal from './TaskChecklistModal';
 import HolidaySettingsModal from './HolidaySettingsModal';
+import { CalendarIcon, FileTextIcon, BarChartIcon } from '../icons/Icons';
 import { computeDateRange, addDaysToDate, daysBetweenDates, hasCircularDependency, parsePredecessorTokens, formatPredecessorToken } from '../../utils/schedule';
 import { formatDate } from '../../utils/format';
 import { computeEndDateWithCalendar, fetchScheduleCalendar, resolveBusinessDayChoice, snapToNextBusinessDay } from '../../utils/businessDays';
@@ -20,6 +22,7 @@ export default function ScheduleTab({ projectId, projectName, onResourcesChanged
   const [tasks, setTasks] = useState([]);
   const [dependencies, setDependencies] = useState([]);
   const [resourceSummaryByTaskId, setResourceSummaryByTaskId] = useState({});
+  const [userOptions, setUserOptions] = useState([]);
   const [calendar, setCalendar] = useState(null);
   const [loading, setLoading] = useState(true);
   const [viewMode, setViewMode] = useState('Dia');
@@ -28,6 +31,7 @@ export default function ScheduleTab({ projectId, projectName, onResourcesChanged
   const [collapsedIds, setCollapsedIds] = useState(() => new Set());
   const [newTaskModalOpen, setNewTaskModalOpen] = useState(false);
   const [resourcesModalTask, setResourcesModalTask] = useState(null);
+  const [checklistModalTask, setChecklistModalTask] = useState(null);
   const [calendarModalOpen, setCalendarModalOpen] = useState(false);
   const durationEditOriginalEnd = useRef({});
 
@@ -71,6 +75,13 @@ export default function ScheduleTab({ projectId, projectName, onResourcesChanged
   }, [projectId]);
 
   useEffect(() => { load(); }, [load]);
+
+  useEffect(() => {
+    supabase.rpc('assignable_users_for_project', { p_project_id: projectId }).then(({ data, error }) => {
+      if (error) { console.error(error); return; }
+      setUserOptions(data || []);
+    });
+  }, [projectId]);
 
   async function refreshCalendar() {
     const data = await fetchScheduleCalendar();
@@ -263,7 +274,7 @@ export default function ScheduleTab({ projectId, projectName, onResourcesChanged
       if (latestRequiredStart === null || latestRequiredStart <= base.start_date) return;
 
       const shiftedStart = snapToNextBusinessDay(latestRequiredStart, calendar);
-      const shiftedEnd = computeEndDateWithCalendar(shiftedStart, succTask.duration_value, succTask.duration_unit, calendar);
+      const shiftedEnd = computeEndDateWithCalendar(shiftedStart, succTask.duration_value, succTask.duration_unit, calendar, succTask.daily_hours_override);
       if (shiftedStart === base.start_date && shiftedEnd === base.end_date) return;
       updates.set(id, { start_date: shiftedStart, end_date: shiftedEnd });
     });
@@ -312,7 +323,7 @@ export default function ScheduleTab({ projectId, projectName, onResourcesChanged
     if (!(task.id in durationEditOriginalEnd.current)) {
       durationEditOriginalEnd.current[task.id] = task.end_date;
     }
-    const newEnd = computeEndDateWithCalendar(task.start_date, value, task.duration_unit, calendar);
+    const newEnd = computeEndDateWithCalendar(task.start_date, value, task.duration_unit, calendar, task.daily_hours_override);
     updateLocalTask(task.id, { duration_value: value, end_date: newEnd });
   }
   function handleDurationValueBlur(task) {
@@ -322,13 +333,30 @@ export default function ScheduleTab({ projectId, projectName, onResourcesChanged
   }
 
   function handleDurationUnitChange(task, unit) {
-    const newEnd = computeEndDateWithCalendar(task.start_date, task.duration_value, unit, calendar);
+    const newEnd = computeEndDateWithCalendar(task.start_date, task.duration_value, unit, calendar, task.daily_hours_override);
     commitTaskDatesWithCascade(task.id, { duration_unit: unit, end_date: newEnd }, task.end_date);
+  }
+
+  function handleDailyHoursChange(task) {
+    const current = task.daily_hours_override ? String(task.daily_hours_override) : '';
+    const input = prompt(
+      `Quantas horas por dia são dedicadas a "${task.name}"?\n\nDeixe em branco pra usar o padrão do Calendário (${calendar?.settings?.daily_working_hours || 8}h/dia).`,
+      current
+    );
+    if (input === null) return;
+    const trimmed = input.trim();
+    const value = trimmed === '' ? null : Number(trimmed);
+    if (trimmed !== '' && (!Number.isFinite(value) || value <= 0)) {
+      alert('Informe um número maior que zero, ou deixe em branco.');
+      return;
+    }
+    const newEnd = computeEndDateWithCalendar(task.start_date, task.duration_value, task.duration_unit, calendar, value);
+    commitTaskDatesWithCascade(task.id, { daily_hours_override: value, end_date: newEnd }, task.end_date);
   }
 
   function handleStartDateChange(task, value) {
     const finalValue = resolveBusinessDayChoice(value, calendar);
-    const newEnd = computeEndDateWithCalendar(finalValue, task.duration_value, task.duration_unit, calendar);
+    const newEnd = computeEndDateWithCalendar(finalValue, task.duration_value, task.duration_unit, calendar, task.daily_hours_override);
     commitTaskDatesWithCascade(task.id, { start_date: finalValue, end_date: newEnd }, task.end_date);
   }
 
@@ -337,10 +365,14 @@ export default function ScheduleTab({ projectId, projectName, onResourcesChanged
     persistTask(task.id, { color });
   }
 
-  function handleProgressChange(task, value) {
-    const clamped = Math.max(0, Math.min(100, Math.round(Number(value) || 0)));
-    updateLocalTask(task.id, { progress_percent: clamped });
-    persistTask(task.id, { progress_percent: clamped });
+  function handleAssigneeChange(task, assigneeId) {
+    updateLocalTask(task.id, { assignee_id: assigneeId });
+    persistTask(task.id, { assignee_id: assigneeId });
+  }
+
+  function handleChecklistSaved() {
+    setChecklistModalTask(null);
+    load();
   }
 
   function handleActualStartChange(task, value) {
@@ -445,7 +477,7 @@ export default function ScheduleTab({ projectId, projectName, onResourcesChanged
         `Mover o início de "${task.name}" para ${formatDate(latestRequired)}?`
       );
       if (proceed) {
-        const newEnd = computeEndDateWithCalendar(latestRequired, task.duration_value, task.duration_unit, calendar);
+        const newEnd = computeEndDateWithCalendar(latestRequired, task.duration_value, task.duration_unit, calendar, task.daily_hours_override);
         await commitTaskDatesWithCascade(task.id, { start_date: latestRequired, end_date: newEnd }, task.end_date);
       }
     }
@@ -539,9 +571,12 @@ export default function ScheduleTab({ projectId, projectName, onResourcesChanged
               onDurationValueChange={handleDurationValueChange}
               onDurationValueBlur={handleDurationValueBlur}
               onDurationUnitChange={handleDurationUnitChange}
+              onDailyHoursChange={handleDailyHoursChange}
               onStartDateChange={handleStartDateChange}
               onColorChange={handleColorChange}
-              onProgressChange={handleProgressChange}
+              onEditChecklist={setChecklistModalTask}
+              onAssigneeChange={handleAssigneeChange}
+              userOptions={userOptions}
               onEditResources={setResourcesModalTask}
               onActualStartChange={handleActualStartChange}
               onActualEndChange={handleActualEndChange}
@@ -590,6 +625,14 @@ export default function ScheduleTab({ projectId, projectName, onResourcesChanged
           task={resourcesModalTask}
           onClose={() => setResourcesModalTask(null)}
           onSaved={handleResourcesSaved}
+        />
+      )}
+
+      {checklistModalTask && (
+        <TaskChecklistModal
+          task={checklistModalTask}
+          onClose={() => setChecklistModalTask(null)}
+          onSaved={handleChecklistSaved}
         />
       )}
 

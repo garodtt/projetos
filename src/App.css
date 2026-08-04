@@ -1,13 +1,14 @@
 .app { display:flex; min-height:100vh; }
 .sidebar { width:280px; background:#1f2937; color:#fff; padding:16px; overflow-y:auto; display:flex; flex-direction:column; }
-.sidebar h2 { font-size:16px; margin-bottom:12px; }
+.sidebar h2 { font-size:16px; margin-bottom:12px; display:flex; align-items:center; gap:8px; }
+.sidebar-title-icon { color:#9ca3af; flex-shrink:0; }
 .project-list { flex:1; overflow-y:auto; }
 .project-item { display:flex; align-items:center; justify-content:space-between; gap:8px; padding:10px; border-radius:6px; cursor:pointer; margin-bottom:6px; }
 .project-item-name { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
 .project-item:hover { background:#374151; }
 .project-item.active { background:#2563eb; }
 .sidebar-actions { display:flex; flex-direction:column; gap:8px; margin:8px 0 16px; }
-.new-project-btn, .new-folder-btn { padding:10px; border:none; border-radius:6px; cursor:pointer; font-weight:bold; }
+.new-project-btn, .new-folder-btn { padding:10px; border:none; border-radius:6px; cursor:pointer; font-weight:bold; display:flex; align-items:center; justify-content:center; gap:6px; }
 .new-project-btn { background:#2563eb; color:#fff; }
 .new-folder-btn { background:#374151; color:#fff; }
 .content { flex:1; padding:24px; overflow-y:auto; }
@@ -69,7 +70,7 @@ button.small { padding:6px 10px; font-size:13px; }
 .kanban-card.dragging { opacity:0.4; }
 .kanban-card p { margin:4px 0 0; font-size:13px; color:#555; }
 .kanban-add-card { width:calc(100% - 16px); margin:8px; padding:8px; background:none; border:1px dashed #aaa; border-radius:6px; cursor:pointer; }
-.icon-btn { background:none; border:none; cursor:pointer; font-size:13px; color:#888; padding:2px 5px; flex-shrink:0; border-radius:4px; }
+.icon-btn { background:none; border:none; cursor:pointer; font-size:13px; color:#888; padding:2px 5px; flex-shrink:0; border-radius:4px; display:inline-flex; align-items:center; justify-content:center; }
 .icon-btn:hover { background:#e5e7eb; color:#111827; }
 .icon-btn:disabled { opacity:0.3; cursor:default; }
 .icon-btn:disabled:hover { background:none; }
@@ -338,7 +339,7 @@ button.danger:disabled { opacity: 0.4; cursor: not-allowed; }
 .schedule-color-cell { display: flex; align-items: center; gap: 4px; }
 .schedule-color-cell input[type="color"] { width: 32px; height: 28px; padding: 2px; border: 1px solid #e5e7eb; border-radius: 4px; cursor: pointer; }
 
-.schedule-general-btn { padding: 10px; border: none; border-radius: 6px; cursor: pointer; font-weight: bold; background: #0f766e; color: #fff; }
+.schedule-general-btn { padding: 10px; border: none; border-radius: 6px; cursor: pointer; font-weight: bold; background: #0f766e; color: #fff; display:flex; align-items:center; justify-content:center; gap:6px; }
 .schedule-general-btn.active { box-shadow: inset 0 0 0 2px #5eead4; }
 
 .schedule-folder-btn.active { background: rgba(255,255,255,0.2); color: #fff; }
@@ -402,12 +403,12 @@ button.danger:disabled { opacity: 0.4; cursor: not-allowed; }
 .toast-action-btn:hover { background: rgba(255,255,255,0.15); }
 
 .sidebar-utility-list { display: flex; flex-direction: column; gap: 4px; margin-top: 4px; }
-.sidebar-utility-btn { width: 100%; text-align: left; padding: 7px 10px; border: none; border-radius: 6px; cursor: pointer; font-size: 12px; background: #374151; color: #d1d5db; }
+.sidebar-utility-btn { width: 100%; text-align: left; padding: 7px 10px; border: none; border-radius: 6px; cursor: pointer; font-size: 12px; background: #374151; color: #d1d5db; display:flex; align-items:center; gap:8px; }
 .sidebar-utility-btn:hover { background: #4b5563; color: #fff; }
 .sidebar-tools-toggle { width: 100%; text-align: left; padding: 7px 10px; border: none; border-radius: 6px; cursor: pointer; font-size: 12px; background: none; color: #9ca3af; margin-top: 4px; }
 .sidebar-tools-toggle:hover { background: #374151; color: #fff; }
 
-.archived-link { margin: 8px 0 0; padding: 8px; border: none; border-radius: 6px; background: none; color: #9ca3af; cursor: pointer; font-size: 12px; text-align: left; }
+.archived-link { margin: 8px 0 0; padding: 8px; border: none; border-radius: 6px; background: none; color: #9ca3af; cursor: pointer; font-size: 12px; text-align: left; display:flex; align-items:center; gap:6px; }
 .archived-link:hover { color: #fff; }
 
 .trash-list { display: flex; flex-direction: column; gap: 16px; max-height: 55vh; overflow-y: auto; }
@@ -440,6 +441,7 @@ button.danger:disabled { opacity: 0.4; cursor: not-allowed; }
 .version-checklist-text.done { text-decoration:line-through; color:#999; }
 .version-checklist-remove { background:none; border:none; cursor:pointer; color:#999; font-size:13px; padding:0 4px; }
 .version-checklist-remove:hover { color:#dc2626; }
+.version-checklist-progress { font-weight:normal; color:#666; font-size:12px; }
 .version-checklist-add-row { display:flex; gap:8px; margin-bottom:12px; }
 .version-checklist-add-row input { flex:1; }
 
@@ -509,12 +511,19 @@ button.danger:disabled { opacity: 0.4; cursor: not-allowed; }
 .audit-log-who { color:#2563eb; font-weight:600; white-space:nowrap; }
 .audit-log-what { flex:1; min-width:200px; }
 .audit-log-detail { background:#f4f5f7; border-radius:6px; padding:8px; margin-top:6px; font-size:11px; max-height:240px; overflow:auto; white-space:pre-wrap; word-break:break-all; }
-.admin-areas-list { display:flex; flex-wrap:wrap; gap:8px; margin-bottom:10px; }
-.admin-area-chip { display:inline-flex; align-items:center; gap:4px; background:#eef2f7; border-radius:14px; padding:4px 10px; font-size:13px; color:#1f2937; }
-.admin-area-chip button { background:none; border:none; cursor:pointer; color:#666; font-size:12px; padding:0 2px; line-height:1; }
-.admin-area-chip button:hover { color:#dc2626; }
+.admin-areas-list { display:flex; flex-wrap:wrap; gap:8px; margin-bottom:12px; }
+.admin-area-chip { display:inline-flex; align-items:center; gap:2px; background:#f4f5f7; border:1px solid #e5e7eb; border-radius:16px; padding:6px 6px 6px 14px; font-size:13px; color:#1f2937; transition:border-color .15s, background .15s; }
+.admin-area-chip:hover, .admin-area-chip:focus-within { border-color:#c7cbd1; background:#eef0f3; }
+.admin-area-chip-name { line-height:1; }
+.admin-area-chip-actions { display:flex; align-items:center; gap:1px; opacity:0; max-width:0; overflow:hidden; transition:opacity .15s; }
+.admin-area-chip:hover .admin-area-chip-actions, .admin-area-chip:focus-within .admin-area-chip-actions { opacity:1; max-width:60px; margin-left:2px; }
+.icon-btn-sm { display:inline-flex; align-items:center; justify-content:center; width:22px; height:22px; flex-shrink:0; border:none; background:none; border-radius:50%; cursor:pointer; color:#6b7280; padding:0; }
+.icon-btn-sm:hover { background:#e5e7eb; color:#1f2937; }
+.icon-btn-sm.icon-btn-danger:hover { background:#fee2e2; color:#dc2626; }
 .admin-add-area-row { display:flex; gap:8px; margin-bottom:8px; }
 .admin-add-area-row input { flex:1; }
+.admin-add-area-btn { display:inline-flex; align-items:center; gap:6px; }
+.modal-title-icon { vertical-align:-3px; margin-right:2px; color:#6b7280; }
 .admin-users-table-wrap { margin-top:8px; }
 .admin-users-table { width:100%; border-collapse:collapse; font-size:13px; }
 .admin-users-table th, .admin-users-table td { padding:6px 10px; border-bottom:1px solid #eee; text-align:left; }

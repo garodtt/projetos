@@ -287,7 +287,7 @@ export default function KanbanBoard({ projectId, onDataChanged, refreshTick, onV
                           <small className={isOverdue ? 'due-date-line overdue' : 'due-date-line'}>📅 Prazo: {formatDate(v.due_date)}</small>
                         )}
                         {checklistTotal > 0 && (
-                          <small className="checklist-progress-line">☑ {checklistDone}/{checklistTotal}</small>
+                          <small className="checklist-progress-line">☑ {v.progress_percent ?? 0}% ({checklistDone}/{checklistTotal})</small>
                         )}
                         <p>{v.description || ''}</p>
                       </div>

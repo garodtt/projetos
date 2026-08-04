@@ -11,7 +11,8 @@ export default function VersionModal({ projectId, columnId, version, nextPositio
   const isEditing = Boolean(version);
   const [title, setTitle] = useState(version?.title || '');
   const [requester, setRequester] = useState(version?.requester_name || '');
-  const [assignee, setAssignee] = useState(version?.assignee_name || '');
+  const [assigneeId, setAssigneeId] = useState(version?.assignee_id || '');
+  const [userOptions, setUserOptions] = useState([]);
   const [date, setDate] = useState(version?.change_date || '');
   const [dueDate, setDueDate] = useState(version?.due_date || '');
   const [description, setDescription] = useState(version?.description || '');
@@ -37,6 +38,13 @@ export default function VersionModal({ projectId, columnId, version, nextPositio
   }
 
   useModalShortcuts(onClose, handleSave);
+
+  useEffect(() => {
+    supabase.rpc('assignable_users_for_project', { p_project_id: projectId }).then(({ data, error }) => {
+      if (error) { console.error(error); return; }
+      setUserOptions(data || []);
+    });
+  }, [projectId]);
 
   useEffect(() => {
     if (!isEditing) return;
@@ -85,12 +93,24 @@ export default function VersionModal({ projectId, columnId, version, nextPositio
   async function handleSave() {
     const finalTitle = title.trim();
     const requester_name = requester.trim();
-    const assignee_name = assignee.trim();
+    const selectedUser = userOptions.find(u => u.id === assigneeId);
     const change_date = date || new Date().toISOString().slice(0, 10);
     const desc = description.trim();
     if (!finalTitle || !requester_name) { alert('Preencha o título e quem solicitou.'); return; }
 
-    const payload = { title: finalTitle, requester_name, assignee_name: assignee_name || null, change_date, due_date: dueDate || null, description: desc, priority, complexity, checklist };
+    const payload = {
+      title: finalTitle,
+      requester_name,
+      assignee_id: assigneeId || null,
+      assignee_name: selectedUser?.email || null,
+      change_date,
+      due_date: dueDate || null,
+      description: desc,
+      priority,
+      complexity,
+      checklist,
+      progress_percent: checklist.length ? Math.round(100 * checklist.filter(i => i.done).length / checklist.length) : 0,
+    };
     let result;
     if (isEditing) {
       result = await supabase.from('versions').update(payload).eq('id', version.id);
@@ -146,7 +166,13 @@ export default function VersionModal({ projectId, columnId, version, nextPositio
           </div>
           <div>
             <label>Responsável</label>
-            <input value={assignee} onChange={e => setAssignee(e.target.value)} placeholder="Quem vai executar" />
+            <select value={assigneeId} onChange={e => setAssigneeId(e.target.value)}>
+              <option value="">Ninguém definido</option>
+              {userOptions.map(u => <option key={u.id} value={u.id}>{u.email}</option>)}
+            </select>
+            {!assigneeId && version?.assignee_name && (
+              <p className="version-column-hint">Responsável anterior (texto livre, sem conta vinculada): {version.assignee_name}</p>
+            )}
           </div>
         </div>
         <div className="row">
@@ -175,7 +201,19 @@ export default function VersionModal({ projectId, columnId, version, nextPositio
         <label>Descrição</label>
         <textarea rows={3} value={description} onChange={e => setDescription(e.target.value)} placeholder="O que foi alterado..." />
 
-        <label>Checklist (opcional)</label>
+        <label>
+          Checklist (opcional)
+          {checklist.length > 0 && (
+            <span className="version-checklist-progress">
+              {' '}— {Math.round(100 * checklist.filter(i => i.done).length / checklist.length)}% ({checklist.filter(i => i.done).length}/{checklist.length})
+            </span>
+          )}
+        </label>
+        {version?.schedule_task_id && (
+          <p className="version-column-hint">
+            Este card veio de uma tarefa do Cronograma — o checklist e o progresso ficam sincronizados nos dois lugares automaticamente.
+          </p>
+        )}
         {checklist.length > 0 && (
           <div className="version-checklist">
             {checklist.map(item => (

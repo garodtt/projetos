@@ -136,6 +136,37 @@ as $$
   );
 $$;
 
+-- Lista quem pode ser escolhido como "Responsável" num card do Kanban
+-- daquele projeto (admin, ou quem tem a área do projeto atribuída).
+-- security definer é necessário aqui: a policy normal de user_profiles só
+-- deixa cada um ver o próprio perfil, então sem isso um usuário comum
+-- veria essa lista vazia (só ele mesmo).
+create or replace function public.assignable_users_for_project(p_project_id uuid)
+returns table (id uuid, email text)
+language sql
+security definer
+stable
+as $$
+  select up.id, up.email
+  from public.user_profiles up
+  where public.user_can_access_project(p_project_id)
+    and (
+      up.role = 'admin'
+      or exists (
+        select 1 from public.user_areas ua
+        join public.projects p on p.area_id = ua.area_id
+        where ua.user_id = up.id and p.id = p_project_id
+      )
+    )
+  order by up.email;
+$$;
+
+-- Só quem já pode acessar o projeto (via user_can_access_project) pode
+-- chamar essa função — evita que alguém sem relação nenhuma com o
+-- projeto use a função pra descobrir e-mails de usuários do sistema.
+revoke all on function public.assignable_users_for_project(uuid) from public;
+grant execute on function public.assignable_users_for_project(uuid) to authenticated;
+
 -- ------------------------------------------------------------
 -- Colunas do quadro Kanban
 -- ------------------------------------------------------------
@@ -163,6 +194,8 @@ create table public.versions (
   title text not null,
   requester_name text not null,
   assignee_name text,
+  assignee_user_id uuid references public.user_profiles(id) on delete set null,
+  assignee_id uuid references public.user_profiles(id) on delete set null,
   change_date date not null default current_date,
   due_date date,
   description text,
@@ -269,6 +302,8 @@ create table public.schedule_tasks (
   resource_names text,
   color text,
   progress_percent integer not null default 0 check (progress_percent between 0 and 100),
+  daily_hours_override numeric,
+  assignee_id uuid references public.user_profiles(id) on delete set null,
   deleted_at timestamptz,
   created_by uuid references public.user_profiles(id) on delete set null,
   updated_by uuid references public.user_profiles(id) on delete set null,
@@ -277,6 +312,7 @@ create table public.schedule_tasks (
 );
 
 create index on public.schedule_tasks(project_id);
+create index on public.schedule_tasks(assignee_id);
 
 -- ------------------------------------------------------------
 -- Cronograma: dependências entre tarefas (predecessoras)
