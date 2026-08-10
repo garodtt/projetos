@@ -3,7 +3,8 @@ import { supabase } from '../lib/supabaseClient';
 import { useToast } from './Toast';
 import Spinner from './Spinner';
 import { formatDate } from '../utils/format';
-import { fetchDefaultCapacitySuggestion } from '../utils/resources';
+import { rangesOverlap } from '../utils/resources';
+import { AlertTriangleIcon } from './icons/Icons';
 
 export default function ResourcesModal({ onClose }) {
   const showToast = useToast();
@@ -11,7 +12,6 @@ export default function ResourcesModal({ onClose }) {
   const [loading, setLoading] = useState(true);
   const [newName, setNewName] = useState('');
   const [newRole, setNewRole] = useState('');
-  const [newHours, setNewHours] = useState(8);
   const [expandedId, setExpandedId] = useState(null);
   const [assignmentsByResource, setAssignmentsByResource] = useState({});
 
@@ -22,18 +22,26 @@ export default function ResourcesModal({ onClose }) {
     setLoading(false);
   }, []);
 
-  useEffect(() => {
-    load();
-    fetchDefaultCapacitySuggestion().then(setNewHours);
-  }, [load]);
+  useEffect(() => { load(); }, [load]);
 
   async function loadAssignments(resourceId) {
     const { data, error } = await supabase
       .from('schedule_task_resources')
-      .select('hours_per_day, schedule_tasks(name, start_date, end_date, projects(name))')
+      .select('schedule_tasks(id, name, start_date, end_date, deleted_at, projects(name))')
       .eq('resource_id', resourceId);
     if (error) { alert('Erro ao carregar alocações: ' + error.message); return; }
-    setAssignmentsByResource(prev => ({ ...prev, [resourceId]: data }));
+
+    const tasks = (data || [])
+      .map(row => row.schedule_tasks)
+      .filter(t => t && !t.deleted_at);
+
+    // marca quais dessas tarefas se cruzam com pelo menos outra (mesmo recurso)
+    const withConflictFlag = tasks.map(t => ({
+      ...t,
+      hasConflict: tasks.some(other => other.id !== t.id && rangesOverlap(t.start_date, t.end_date, other.start_date, other.end_date)),
+    }));
+
+    setAssignmentsByResource(prev => ({ ...prev, [resourceId]: withConflictFlag }));
   }
 
   function toggleExpand(resource) {
@@ -45,7 +53,7 @@ export default function ResourcesModal({ onClose }) {
     const name = newName.trim();
     if (!name) return;
     const { error } = await supabase.from('resources').insert({
-      name, role: newRole.trim() || null, daily_capacity_hours: Number(newHours) || 8,
+      name, role: newRole.trim() || null,
     });
     if (error) { alert('Erro ao criar recurso: ' + error.message); return; }
     setNewName(''); setNewRole('');
@@ -75,10 +83,6 @@ export default function ResourcesModal({ onClose }) {
             <label>Função (opcional)</label>
             <input value={newRole} onChange={e => setNewRole(e.target.value)} placeholder="Ex: Desenvolvedor" />
           </div>
-          <div>
-            <label>Horas por dia</label>
-            <input type="number" min="0.5" step="0.5" value={newHours} onChange={e => setNewHours(e.target.value)} />
-          </div>
         </div>
         <button className="secondary small" onClick={addResource}>+ Adicionar recurso</button>
 
@@ -87,30 +91,39 @@ export default function ResourcesModal({ onClose }) {
           <p className="empty-state">Nenhum recurso cadastrado ainda.</p>
         ) : (
           <div className="version-history-list">
-            {resources.map(r => (
-              <div key={r.id} className="version-history-item">
-                <div className="version-history-row" onClick={() => toggleExpand(r)}>
-                  <span>{expandedId === r.id ? '▾' : '▸'}</span>
-                  <strong>{r.name}</strong>
-                  {r.role && <small>{r.role}</small>}
-                  <small>{r.daily_capacity_hours}h/dia</small>
-                  <button className="icon-btn delete-col push-left" onClick={e => { e.stopPropagation(); deleteResource(r); }}>✕</button>
-                </div>
-                {expandedId === r.id && (
-                  <ul className="version-history-items-list">
-                    {(assignmentsByResource[r.id] || []).length === 0 ? (
-                      <li>Sem alocações no momento.</li>
-                    ) : (
-                      (assignmentsByResource[r.id] || []).map((a, idx) => (
-                        <li key={idx}>
-                          {a.schedule_tasks?.name} — {a.schedule_tasks?.projects?.name} · {formatDate(a.schedule_tasks?.start_date)} a {formatDate(a.schedule_tasks?.end_date)} · {a.hours_per_day}h/dia
-                        </li>
-                      ))
+            {resources.map(r => {
+              const assignments = assignmentsByResource[r.id] || [];
+              const conflictCount = assignments.filter(a => a.hasConflict).length;
+              return (
+                <div key={r.id} className="version-history-item">
+                  <div className="version-history-row" onClick={() => toggleExpand(r)}>
+                    <span>{expandedId === r.id ? '▾' : '▸'}</span>
+                    <strong>{r.name}</strong>
+                    {r.role && <small>{r.role}</small>}
+                    {conflictCount > 0 && (
+                      <small className="resource-conflict-badge" title={conflictCount + ' tarefa(s) com data cruzada'}>
+                        <AlertTriangleIcon width={12} height={12} /> {conflictCount}
+                      </small>
                     )}
-                  </ul>
-                )}
-              </div>
-            ))}
+                    <button className="icon-btn delete-col push-left" onClick={e => { e.stopPropagation(); deleteResource(r); }}>✕</button>
+                  </div>
+                  {expandedId === r.id && (
+                    <ul className="version-history-items-list">
+                      {assignments.length === 0 ? (
+                        <li>Sem alocações no momento.</li>
+                      ) : (
+                        assignments.map((t, idx) => (
+                          <li key={idx} className={t.hasConflict ? 'resource-assignment-conflict' : ''}>
+                            {t.hasConflict && <AlertTriangleIcon width={12} height={12} />}
+                            {' '}{t.name} — {t.projects?.name} · {formatDate(t.start_date)} a {formatDate(t.end_date)}
+                          </li>
+                        ))
+                      )}
+                    </ul>
+                  )}
+                </div>
+              );
+            })}
           </div>
         )}
 

@@ -46,7 +46,8 @@ insert into public.areas (name) values ('Geral') on conflict (name) do nothing;
 create table public.user_profiles (
   id uuid primary key references auth.users(id) on delete cascade,
   email text not null,
-  role text not null default 'usuario' check (role in ('usuario', 'admin')),
+  role text not null default 'usuario' check (role in ('usuario', 'coordenador', 'admin')),
+  disabled_at timestamptz,
   created_at timestamptz not null default now()
 );
 
@@ -85,7 +86,20 @@ language sql
 security definer
 stable
 as $$
-  select role from public.user_profiles where id = auth.uid();
+  select role from public.user_profiles where id = auth.uid() and disabled_at is null;
+$$;
+
+-- Usada nas tabelas que hoje só exigem "estar logado", sem depender de
+-- projeto/área — precisam checar isso à parte, já que quem está
+-- desativado continua com sessão de autenticação válida no Supabase (só
+-- não tem mais acesso a nada dentro do app).
+create or replace function public.is_active_user()
+returns boolean
+language sql
+security definer
+stable
+as $$
+  select exists (select 1 from public.user_profiles where id = auth.uid() and disabled_at is null);
 $$;
 
 -- ------------------------------------------------------------
@@ -119,20 +133,44 @@ create index on public.projects(area_id);
 -- projeto (direto ou via 1 salto, ex: schedule_task_resources -> task_id
 -- -> schedule_tasks.project_id). Admin sempre passa; usuário comum só
 -- passa se a área do projeto estiver entre as áreas atribuídas a ele.
+-- Igual a user_can_access_project, mas recebendo a área direto (não o
+-- projeto) — necessário pra política de "projects" em si, porque durante
+-- um INSERT a linha nova ainda não está visível pra um self-join back na
+-- própria tabela (testado: causava erro ao criar projeto).
+create or replace function public.user_can_access_area(p_area_id uuid)
+returns boolean
+language sql
+security definer
+stable
+as $$
+  select public.is_active_user() and (
+    exists (
+      select 1 from public.user_profiles up
+      where up.id = auth.uid() and up.role = 'admin'
+    )
+    or exists (
+      select 1 from public.user_areas ua
+      where ua.area_id = p_area_id and ua.user_id = auth.uid()
+    )
+  );
+$$;
+
 create or replace function public.user_can_access_project(p_project_id uuid)
 returns boolean
 language sql
 security definer
 stable
 as $$
-  select exists (
-    select 1 from public.user_profiles up
-    where up.id = auth.uid() and up.role = 'admin'
-  )
-  or exists (
-    select 1 from public.projects p
-    join public.user_areas ua on ua.area_id = p.area_id
-    where p.id = p_project_id and ua.user_id = auth.uid()
+  select public.is_active_user() and (
+    exists (
+      select 1 from public.user_profiles up
+      where up.id = auth.uid() and up.role = 'admin'
+    )
+    or exists (
+      select 1 from public.projects p
+      join public.user_areas ua on ua.area_id = p.area_id
+      where p.id = p_project_id and ua.user_id = auth.uid()
+    )
   );
 $$;
 
@@ -150,6 +188,7 @@ as $$
   select up.id, up.email
   from public.user_profiles up
   where public.user_can_access_project(p_project_id)
+    and up.disabled_at is null
     and (
       up.role = 'admin'
       or exists (
@@ -194,7 +233,6 @@ create table public.versions (
   title text not null,
   requester_name text not null,
   assignee_name text,
-  assignee_user_id uuid references public.user_profiles(id) on delete set null,
   assignee_id uuid references public.user_profiles(id) on delete set null,
   change_date date not null default current_date,
   due_date date,
@@ -204,6 +242,8 @@ create table public.versions (
   position integer not null default 0,
   counted_in_version boolean not null default false,
   checklist jsonb not null default '[]'::jsonb,
+  progress_percent integer not null default 0 check (progress_percent between 0 and 100),
+  schedule_task_id uuid,
   deleted_at timestamptz,
   created_by uuid references public.user_profiles(id) on delete set null,
   updated_by uuid references public.user_profiles(id) on delete set null,
@@ -243,11 +283,12 @@ create table public.attachments (
   project_id uuid not null references public.projects(id) on delete cascade,
   activity_id uuid references public.activities(id) on delete cascade,
   version_id uuid references public.versions(id) on delete cascade,
+  schedule_task_id uuid,
   file_url text not null,
   file_name text not null,
   created_at timestamptz not null default now(),
   constraint attachments_one_parent check (
-    (activity_id is not null and version_id is null) or
+    (activity_id is not null and version_id is null and schedule_task_id is null) or
     (activity_id is null and version_id is not null)
   )
 );
@@ -303,6 +344,10 @@ create table public.schedule_tasks (
   color text,
   progress_percent integer not null default 0 check (progress_percent between 0 and 100),
   daily_hours_override numeric,
+  checklist jsonb not null default '[]'::jsonb,
+  description text,
+  priority text not null default 'normal' check (priority in ('normal', 'urgente')),
+  requester_name text,
   assignee_id uuid references public.user_profiles(id) on delete set null,
   deleted_at timestamptz,
   created_by uuid references public.user_profiles(id) on delete set null,
@@ -313,6 +358,300 @@ create table public.schedule_tasks (
 
 create index on public.schedule_tasks(project_id);
 create index on public.schedule_tasks(assignee_id);
+
+alter table public.versions add constraint versions_schedule_task_id_fkey
+  foreign key (schedule_task_id) references public.schedule_tasks(id) on delete set null;
+create index on public.versions(schedule_task_id);
+
+alter table public.attachments add constraint attachments_schedule_task_id_fkey
+  foreign key (schedule_task_id) references public.schedule_tasks(id) on delete set null;
+create index on public.attachments(schedule_task_id);
+
+-- ------------------------------------------------------------
+-- Vínculo cronograma <-> Kanban: toda tarefa nova do cronograma ganha um
+-- card correspondente em Tarefas, e o checklist/progresso dos dois ficam
+-- sincronizados nos dois sentidos.
+-- ------------------------------------------------------------
+
+-- Calcula % a partir de um checklist (jsonb), igual à lógica já usada no
+-- frontend — centralizado aqui pra usar nos dois gatilhos de sincronia.
+create or replace function public.checklist_progress(p_checklist jsonb)
+returns integer
+language sql
+immutable
+as $$
+  select case
+    when p_checklist is null or jsonb_array_length(p_checklist) = 0 then 0
+    else round(
+      100.0 * (
+        select count(*) from jsonb_array_elements(p_checklist) elem
+        where (elem->>'done')::boolean
+      ) / jsonb_array_length(p_checklist)
+    )::integer
+  end;
+$$;
+
+-- Cronograma -> Kanban. O "is distinct from" na condição do update é o que
+-- evita loop infinito com o gatilho de baixo (só propaga se for uma
+-- mudança de verdade).
+create or replace function public.sync_schedule_to_kanban()
+returns trigger as $$
+declare
+  v_progress integer;
+begin
+  if NEW.checklist is distinct from OLD.checklist
+     or NEW.description is distinct from OLD.description
+     or NEW.priority is distinct from OLD.priority
+     or NEW.requester_name is distinct from OLD.requester_name
+     or NEW.end_date is distinct from OLD.end_date
+  then
+    v_progress := public.checklist_progress(NEW.checklist);
+    update public.versions
+    set checklist = NEW.checklist,
+        progress_percent = v_progress,
+        description = coalesce(NEW.description, description),
+        priority = coalesce(NEW.priority, priority),
+        requester_name = coalesce(NEW.requester_name, requester_name),
+        due_date = NEW.end_date
+    where schedule_task_id = NEW.id
+      and (
+        checklist is distinct from NEW.checklist
+        or progress_percent is distinct from v_progress
+        or description is distinct from coalesce(NEW.description, description)
+        or priority is distinct from coalesce(NEW.priority, priority)
+        or requester_name is distinct from coalesce(NEW.requester_name, requester_name)
+        or due_date is distinct from NEW.end_date
+      );
+  end if;
+  return NEW;
+end;
+$$ language plpgsql security definer;
+
+create trigger sync_schedule_to_kanban_trigger
+after update of checklist, description, priority, requester_name, end_date on public.schedule_tasks
+for each row execute function public.sync_schedule_to_kanban();
+
+-- Kanban -> Cronograma (mesma lógica, sentido contrário).
+create or replace function public.sync_kanban_to_schedule()
+returns trigger as $$
+declare
+  v_progress integer;
+begin
+  if NEW.schedule_task_id is not null and (
+    NEW.checklist is distinct from OLD.checklist
+    or NEW.description is distinct from OLD.description
+    or NEW.priority is distinct from OLD.priority
+    or NEW.requester_name is distinct from OLD.requester_name
+  ) then
+    v_progress := public.checklist_progress(NEW.checklist);
+    update public.schedule_tasks
+    set checklist = NEW.checklist,
+        progress_percent = v_progress,
+        description = coalesce(NEW.description, description),
+        priority = coalesce(NEW.priority, priority),
+        requester_name = coalesce(NEW.requester_name, requester_name)
+    where id = NEW.schedule_task_id
+      and (
+        checklist is distinct from NEW.checklist
+        or progress_percent is distinct from v_progress
+        or description is distinct from coalesce(NEW.description, description)
+        or priority is distinct from coalesce(NEW.priority, priority)
+        or requester_name is distinct from coalesce(NEW.requester_name, requester_name)
+      );
+  end if;
+  return NEW;
+end;
+$$ language plpgsql security definer;
+
+create trigger sync_kanban_to_schedule_trigger
+after update of checklist, description, priority, requester_name on public.versions
+for each row execute function public.sync_kanban_to_schedule();
+
+-- Toda tarefa nova do cronograma ganha um card correspondente em Tarefas —
+-- vai pra coluna "Não atribuídos" (is_indicator) se existir, senão pra
+-- primeira coluna do quadro. Se o projeto ainda não tiver nenhuma coluna,
+-- não cria nada (evita erro; o card fica pra trás até existir uma coluna).
+create or replace function public.create_linked_kanban_card()
+returns trigger as $$
+declare
+  v_column_id uuid;
+  v_next_position integer;
+begin
+  select id into v_column_id
+  from public.kanban_columns
+  where project_id = NEW.project_id and deleted_at is null
+  order by is_indicator desc, position asc
+  limit 1;
+
+  if v_column_id is null then
+    return NEW;
+  end if;
+
+  select coalesce(max(position) + 1, 0) into v_next_position
+  from public.versions
+  where column_id = v_column_id;
+
+  insert into public.versions (
+    project_id, column_id, title, requester_name, description, priority, assignee_id,
+    checklist, progress_percent, due_date, schedule_task_id, position
+  )
+  values (
+    NEW.project_id, v_column_id, NEW.name, coalesce(nullif(NEW.requester_name, ''), 'Cronograma'), coalesce(NEW.description, ''), NEW.priority, NEW.assignee_id,
+    NEW.checklist, NEW.progress_percent, NEW.end_date, NEW.id, v_next_position
+  );
+
+  return NEW;
+end;
+$$ language plpgsql security definer;
+
+create trigger create_linked_kanban_card_trigger
+after insert on public.schedule_tasks
+for each row execute function public.create_linked_kanban_card();
+
+-- ------------------------------------------------------------
+-- Registro de conclusões (item de checklist marcado, ou card inteiro
+-- entrando na coluna de versão) — crédito vai pra quem estava logado no
+-- momento da ação, não pro Responsável do card. Só gravado pelo gatilho;
+-- ninguém escreve direto aqui.
+-- ------------------------------------------------------------
+create table public.completions (
+  id uuid primary key default gen_random_uuid(),
+  user_id uuid references public.user_profiles(id) on delete set null,
+  user_email text,
+  project_id uuid references public.projects(id) on delete cascade,
+  version_id uuid references public.versions(id) on delete cascade,
+  kind text not null check (kind in ('checklist_item', 'card')),
+  item_text text,
+  item_id text,
+  created_at timestamptz not null default now()
+);
+
+create index on public.completions(user_id);
+create index on public.completions(project_id);
+create index on public.completions(created_at);
+
+-- Antes de gravar: recalcula progress_percent a partir do checklist (fonte
+-- única de verdade, não confia no que o cliente mandou) e, se bater 100%
+-- com pelo menos 1 item, move o card pra coluna de versão automaticamente.
+create or replace function public.sync_progress_and_auto_complete()
+returns trigger as $$
+declare
+  v_version_col_id uuid;
+begin
+  NEW.progress_percent := public.checklist_progress(NEW.checklist);
+
+  -- Só auto-move quando o CHECKLIST muda nesta atualização (ou é criação
+  -- nova) — senão, mover o card manualmente pra fora da coluna de versão
+  -- (um update que não toca no checklist) seria imediatamente desfeito por
+  -- aqui, porque o checklist continuaria em 100% de qualquer forma.
+  if NEW.progress_percent = 100
+     and jsonb_array_length(coalesce(NEW.checklist, '[]'::jsonb)) > 0
+     and (TG_OP = 'INSERT' or NEW.checklist is distinct from OLD.checklist)
+  then
+    select id into v_version_col_id
+    from public.kanban_columns
+    where project_id = NEW.project_id and is_version_column = true and deleted_at is null
+    limit 1;
+    if v_version_col_id is not null then
+      NEW.column_id := v_version_col_id;
+    end if;
+  end if;
+
+  return NEW;
+end;
+$$ language plpgsql;
+
+create trigger sync_progress_and_auto_complete_trigger
+before insert or update on public.versions
+for each row execute function public.sync_progress_and_auto_complete();
+
+create or replace function public.log_completions()
+returns trigger as $$
+declare
+  v_user_id uuid;
+  v_user_email text;
+  v_is_version_col boolean;
+  v_was_version_col boolean;
+  v_old_checklist jsonb;
+  v_old_done_ids text[];
+  v_new_done_ids text[];
+  elem jsonb;
+begin
+  v_user_id := auth.uid();
+  select email into v_user_email from public.user_profiles where id = v_user_id;
+
+  if TG_OP = 'UPDATE' then
+    v_old_checklist := coalesce(OLD.checklist, '[]'::jsonb);
+  else
+    v_old_checklist := '[]'::jsonb;
+  end if;
+
+  -- Itens do checklist: MESMO padrão do card — existe no máximo 1 registro
+  -- por item enquanto ele estiver done=true. Desmarcar remove; marcar de
+  -- novo recria (nunca acumula pelas idas e vindas). O histórico de edição
+  -- em si continua completo no audit_log, isso aqui é só "está marcado
+  -- agora ou não".
+  if NEW.checklist is distinct from v_old_checklist then
+    select coalesce(array_agg(e->>'id'), array[]::text[]) into v_old_done_ids
+    from jsonb_array_elements(v_old_checklist) e where (e->>'done')::boolean;
+
+    select coalesce(array_agg(e->>'id'), array[]::text[]) into v_new_done_ids
+    from jsonb_array_elements(coalesce(NEW.checklist, '[]'::jsonb)) e where (e->>'done')::boolean;
+
+    for elem in select * from jsonb_array_elements(coalesce(NEW.checklist, '[]'::jsonb))
+    loop
+      if (elem->>'done')::boolean and not (v_old_done_ids @> array[elem->>'id']) then
+        delete from public.completions where version_id = NEW.id and kind = 'checklist_item' and item_id = elem->>'id';
+        insert into public.completions (user_id, user_email, project_id, version_id, kind, item_text, item_id)
+        values (v_user_id, v_user_email, NEW.project_id, NEW.id, 'checklist_item', elem->>'text', elem->>'id');
+      end if;
+    end loop;
+
+    for elem in select * from jsonb_array_elements(v_old_checklist)
+    loop
+      if (elem->>'done')::boolean and not (v_new_done_ids @> array[elem->>'id']) then
+        delete from public.completions where version_id = NEW.id and kind = 'checklist_item' and item_id = elem->>'id';
+      end if;
+    end loop;
+  end if;
+
+  -- Card inteiro: diferente do checklist, isso reflete o ESTADO ATUAL, não
+  -- um histórico — existe no máximo 1 registro por card, só enquanto ele
+  -- estiver de fato na coluna de versão. Sair da coluna remove o registro;
+  -- entrar de novo cria um novo (sem acumular um por cada ida e volta).
+  if TG_OP = 'INSERT' or NEW.column_id is distinct from OLD.column_id then
+    select is_version_column into v_is_version_col from public.kanban_columns where id = NEW.column_id;
+    if TG_OP = 'UPDATE' then
+      select is_version_column into v_was_version_col from public.kanban_columns where id = OLD.column_id;
+    else
+      v_was_version_col := false;
+    end if;
+
+    if v_is_version_col and not coalesce(v_was_version_col, false) then
+      delete from public.completions where version_id = NEW.id and kind = 'card';
+      insert into public.completions (user_id, user_email, project_id, version_id, kind, item_text)
+      values (v_user_id, v_user_email, NEW.project_id, NEW.id, 'card', NEW.title);
+    elsif not v_is_version_col and coalesce(v_was_version_col, false) then
+      delete from public.completions where version_id = NEW.id and kind = 'card';
+    end if;
+  end if;
+
+  return NEW;
+end;
+$$ language plpgsql security definer;
+
+create trigger log_completions_trigger
+after insert or update on public.versions
+for each row execute function public.log_completions();
+
+alter table public.completions enable row level security;
+-- Todo mundo vê as próprias conclusões; admin e coordenador também veem
+-- as de outras pessoas, mas só dentro dos projetos que já teriam acesso
+-- de qualquer forma (user_can_access_project já trata admin à parte).
+create policy "ver conclusoes" on public.completions for select using (
+  user_id = auth.uid()
+  or (public.current_user_role() in ('admin', 'coordenador') and public.user_can_access_project(project_id))
+);
 
 -- ------------------------------------------------------------
 -- Cronograma: dependências entre tarefas (predecessoras)
@@ -336,19 +675,19 @@ create table public.resources (
   id uuid primary key default gen_random_uuid(),
   name text not null,
   role text,
-  daily_capacity_hours numeric not null default 8,
   deleted_at timestamptz,
   created_at timestamptz not null default now()
 );
 
 -- ------------------------------------------------------------
--- Cronograma: alocação de recursos por tarefa (N:N)
+-- Cronograma: alocação de recursos por tarefa (N:N). Sem conceito de
+-- horas — é só "esse recurso está nessa tarefa". Conflito (mesmo recurso,
+-- datas que se cruzam) é calculado, não impede a alocação.
 -- ------------------------------------------------------------
 create table public.schedule_task_resources (
   id uuid primary key default gen_random_uuid(),
   task_id uuid not null references public.schedule_tasks(id) on delete cascade,
   resource_id uuid not null references public.resources(id) on delete cascade,
-  hours_per_day numeric not null default 8,
   created_at timestamptz not null default now(),
   unique (task_id, resource_id)
 );
@@ -573,11 +912,11 @@ alter table public.user_profiles enable row level security;
 alter table public.user_areas enable row level security;
 alter table public.audit_log enable row level security;
 
-create policy "logado - folders" on public.folders for all using (auth.role() = 'authenticated') with check (auth.role() = 'authenticated');
+create policy "logado - folders" on public.folders for all using (auth.role() = 'authenticated' and public.is_active_user()) with check (auth.role() = 'authenticated' and public.is_active_user());
 
 create policy "area - projects" on public.projects for all
-  using (auth.role() = 'authenticated' and (public.current_user_role() = 'admin' or area_id in (select area_id from public.user_areas where user_id = auth.uid())))
-  with check (auth.role() = 'authenticated' and (public.current_user_role() = 'admin' or area_id in (select area_id from public.user_areas where user_id = auth.uid())));
+  using (auth.role() = 'authenticated' and public.user_can_access_area(area_id))
+  with check (auth.role() = 'authenticated' and public.user_can_access_area(area_id));
 
 create policy "area - kanban_columns" on public.kanban_columns for all
   using (auth.role() = 'authenticated' and public.user_can_access_project(project_id))
@@ -607,14 +946,14 @@ create policy "area - schedule_dependencies" on public.schedule_dependencies for
   using (auth.role() = 'authenticated' and public.user_can_access_project((select project_id from public.schedule_tasks where id = task_id)))
   with check (auth.role() = 'authenticated' and public.user_can_access_project((select project_id from public.schedule_tasks where id = task_id)));
 
-create policy "logado - resources" on public.resources for all using (auth.role() = 'authenticated') with check (auth.role() = 'authenticated');
+create policy "logado - resources" on public.resources for all using (auth.role() = 'authenticated' and public.is_active_user()) with check (auth.role() = 'authenticated' and public.is_active_user());
 
 create policy "area - schedule_task_resources" on public.schedule_task_resources for all
   using (auth.role() = 'authenticated' and public.user_can_access_project((select project_id from public.schedule_tasks where id = task_id)))
   with check (auth.role() = 'authenticated' and public.user_can_access_project((select project_id from public.schedule_tasks where id = task_id)));
 
-create policy "logado - schedule_settings" on public.schedule_settings for all using (auth.role() = 'authenticated') with check (auth.role() = 'authenticated');
-create policy "logado - holidays" on public.holidays for all using (auth.role() = 'authenticated') with check (auth.role() = 'authenticated');
+create policy "logado - schedule_settings" on public.schedule_settings for all using (auth.role() = 'authenticated' and public.is_active_user()) with check (auth.role() = 'authenticated' and public.is_active_user());
+create policy "logado - holidays" on public.holidays for all using (auth.role() = 'authenticated' and public.is_active_user()) with check (auth.role() = 'authenticated' and public.is_active_user());
 
 create policy "area - version_pending_items" on public.version_pending_items for all
   using (auth.role() = 'authenticated' and public.user_can_access_project(project_id))
@@ -630,7 +969,7 @@ create policy "area - version_bump_items" on public.version_bump_items for all
 
 -- areas: todo logado pode ver (precisa pra dropdown/exibição); só admin
 -- cria/edita/apaga.
-create policy "ver areas" on public.areas for select using (auth.role() = 'authenticated');
+create policy "ver areas" on public.areas for select using (auth.role() = 'authenticated' and public.is_active_user());
 create policy "admin gerencia areas" on public.areas for all
   using (public.current_user_role() = 'admin') with check (public.current_user_role() = 'admin');
 
@@ -667,6 +1006,6 @@ values ('attachments', 'attachments', true)
 on conflict (id) do nothing;
 
 create policy "leitura - attachments" on storage.objects for select using (bucket_id = 'attachments');
-create policy "upload - attachments" on storage.objects for insert with check (bucket_id = 'attachments' and auth.role() = 'authenticated');
-create policy "update - attachments" on storage.objects for update using (bucket_id = 'attachments' and auth.role() = 'authenticated');
-create policy "delete - attachments" on storage.objects for delete using (bucket_id = 'attachments' and auth.role() = 'authenticated');
+create policy "upload - attachments" on storage.objects for insert with check (bucket_id = 'attachments' and auth.role() = 'authenticated' and public.is_active_user());
+create policy "update - attachments" on storage.objects for update using (bucket_id = 'attachments' and auth.role() = 'authenticated' and public.is_active_user());
+create policy "delete - attachments" on storage.objects for delete using (bucket_id = 'attachments' and auth.role() = 'authenticated' and public.is_active_user());

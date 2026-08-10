@@ -1,46 +1,46 @@
 import { useState, useEffect, useCallback } from 'react';
 import { supabase } from '../lib/supabaseClient';
 import { useToast } from './Toast';
-import Spinner from './Spinner';
 import TextPromptModal from './TextPromptModal';
+import ProjectPickerModal from './ProjectPickerModal';
+import {
+  FolderIcon, CalendarIcon, SearchIcon, TrashIcon, UsersIcon, AlertTriangleIcon,
+  SettingsIcon, XIcon, ArchiveIcon, UserCircleIcon, PlusIcon, CheckSquareIcon,
+  ChevronIcon, LogOutIcon,
+} from './icons/Icons';
+
+const COLLAPSED_KEY = 'gp_sidebar_collapsed';
 
 export default function Sidebar({
   projects, loading, pendingCounts, currentProjectId, onSelect, onNewProject,
   onOpenGlobalSchedule, onOpenFolderSchedule, isGlobalScheduleActive, activeFolderScheduleId,
   onOpenSearch, onOpenTrash, onOpenArchived, onOpenResources, onOpenConflicts,
-  resourceConflictProjectIds, isAdmin, onOpenAdminPanel, userEmail, onLogout, onOpenMyAccount,
+  resourceConflictProjectIds, isAdmin, onOpenAdminPanel, canSeeCompletions, onOpenCompletions, userEmail, onLogout, onOpenMyAccount,
 }) {
   const showToast = useToast();
   const [folders, setFolders] = useState([]);
-  const [foldersLoading, setFoldersLoading] = useState(true);
-  const [expanded, setExpanded] = useState(() => new Set());
   const [textPromptConfig, setTextPromptConfig] = useState(null);
   const [toolsOpen, setToolsOpen] = useState(false);
+  const [pickerOpen, setPickerOpen] = useState(false);
+  const [collapsed, setCollapsed] = useState(() => {
+    try { return localStorage.getItem(COLLAPSED_KEY) === '1'; } catch { return false; }
+  });
 
-  const loadFolders = useCallback(async () => {
-    const { data, error } = await supabase.from('folders').select('*').is('deleted_at', null).order('created_at', { ascending: false });
-    if (error) { alert('Erro ao carregar pastas: ' + error.message); setFoldersLoading(false); return; }
-    setFolders(data);
-    setFoldersLoading(false);
-  }, []);
-
-  useEffect(() => { loadFolders(); }, [loadFolders]);
-
-  useEffect(() => {
-    if (!currentProjectId) return;
-    const proj = projects.find(p => p.id === currentProjectId);
-    if (proj?.folder_id) {
-      setExpanded(prev => (prev.has(proj.folder_id) ? prev : new Set(prev).add(proj.folder_id)));
-    }
-  }, [currentProjectId, projects]);
-
-  function toggleFolder(id) {
-    setExpanded(prev => {
-      const next = new Set(prev);
-      if (next.has(id)) next.delete(id); else next.add(id);
+  function toggleCollapsed() {
+    setCollapsed(prev => {
+      const next = !prev;
+      try { localStorage.setItem(COLLAPSED_KEY, next ? '1' : '0'); } catch { /* ignora se bloqueado */ }
       return next;
     });
   }
+
+  const loadFolders = useCallback(async () => {
+    const { data, error } = await supabase.from('folders').select('*').is('deleted_at', null).order('created_at', { ascending: false });
+    if (error) { alert('Erro ao carregar pastas: ' + error.message); return; }
+    setFolders(data);
+  }, []);
+
+  useEffect(() => { loadFolders(); }, [loadFolders]);
 
   function openAddFolderPrompt() {
     setTextPromptConfig({
@@ -58,8 +58,7 @@ export default function Sidebar({
     });
   }
 
-  function openRenameFolderPrompt(folder, e) {
-    e.stopPropagation();
+  function openRenameFolderPrompt(folder) {
     setTextPromptConfig({
       title: 'Renomear pasta',
       label: 'Nome da pasta',
@@ -75,8 +74,7 @@ export default function Sidebar({
     });
   }
 
-  async function deleteFolder(folder, e) {
-    e.stopPropagation();
+  async function deleteFolder(folder) {
     const hasProjects = projects.some(p => p.folder_id === folder.id);
     if (hasProjects) { alert('Mova os projetos pra fora dessa pasta antes de excluí-la.'); return; }
     const { error } = await supabase.from('folders').update({ deleted_at: new Date().toISOString() }).eq('id', folder.id);
@@ -91,130 +89,167 @@ export default function Sidebar({
     loadFolders();
   }
 
-  const activeProjects = projects.filter(p => !p.is_archived);
-  const archivedCount = projects.length - activeProjects.length;
-
-  const topLevelProjects = activeProjects.filter(p => !p.folder_id);
-  const sidebarItems = [
-    ...folders.map(f => ({ kind: 'folder', data: f, sortKey: f.created_at })),
-    ...topLevelProjects.map(p => ({ kind: 'project', data: p, sortKey: p.created_at })),
-  ].sort((a, b) => new Date(b.sortKey) - new Date(a.sortKey));
-
-  function renderProjectRow(p) {
-    const count = pendingCounts?.[p.id] || 0;
-    const hasConflict = resourceConflictProjectIds?.has(p.id);
-    return (
-      <div
-        key={p.id}
-        className={'project-item' + (p.id === currentProjectId ? ' active' : '')}
-        onClick={() => onSelect(p.id)}
-      >
-        <span className="project-item-name">{p.name}</span>
-        {hasConflict && <span className="conflict-badge" title="Conflito de recurso">⚠</span>}
-        {count > 0 && <span className="pending-badge">{count}</span>}
-      </div>
-    );
+  function handleNewProjectInFolder(folderId) {
+    setPickerOpen(false);
+    onNewProject(folderId);
   }
 
-  function renderFolderRow(folder) {
-    const isOpen = expanded.has(folder.id);
-    const children = activeProjects.filter(p => p.folder_id === folder.id);
-    const folderPending = children.reduce((sum, p) => sum + (pendingCounts?.[p.id] || 0), 0);
-    const folderHasConflict = children.some(p => resourceConflictProjectIds?.has(p.id));
+  function handleOpenFolderSchedule(folder) {
+    setPickerOpen(false);
+    onOpenFolderSchedule(folder);
+  }
 
+  const activeProjects = projects.filter(p => !p.is_archived);
+  const archivedCount = projects.length - activeProjects.length;
+  const currentProject = activeProjects.find(p => p.id === currentProjectId);
+  const currentPending = currentProjectId ? (pendingCounts?.[currentProjectId] || 0) : 0;
+  const currentHasConflict = currentProjectId ? resourceConflictProjectIds?.has(currentProjectId) : false;
+
+  const pickerModal = pickerOpen && (
+    <ProjectPickerModal
+      folders={folders}
+      projects={projects}
+      currentProjectId={currentProjectId}
+      pendingCounts={pendingCounts}
+      resourceConflictProjectIds={resourceConflictProjectIds}
+      activeFolderScheduleId={activeFolderScheduleId}
+      onSelect={onSelect}
+      onClose={() => setPickerOpen(false)}
+      onNewFolder={() => { setPickerOpen(false); openAddFolderPrompt(); }}
+      onNewProjectInFolder={handleNewProjectInFolder}
+      onRenameFolder={folder => { setPickerOpen(false); openRenameFolderPrompt(folder); }}
+      onDeleteFolder={folder => { setPickerOpen(false); deleteFolder(folder); }}
+      onOpenFolderSchedule={handleOpenFolderSchedule}
+    />
+  );
+
+  const promptModal = textPromptConfig && (
+    <TextPromptModal
+      title={textPromptConfig.title}
+      label={textPromptConfig.label}
+      initialValue={textPromptConfig.initialValue}
+      confirmLabel={textPromptConfig.confirmLabel}
+      onConfirm={textPromptConfig.onConfirm}
+      onClose={() => setTextPromptConfig(null)}
+    />
+  );
+
+  if (collapsed) {
     return (
-      <div key={folder.id} className="folder-block">
-        <div className="folder-row" onClick={() => toggleFolder(folder.id)}>
-          <span className="folder-chevron">{isOpen ? '▾' : '▸'}</span>
-          <span className="folder-icon">📁</span>
-          <span className="folder-name">{folder.name}</span>
-          {folderHasConflict && <span className="conflict-badge" title="Conflito de recurso em algum projeto">⚠</span>}
-          {folderPending > 0 && <span className="pending-badge">{folderPending}</span>}
-          <div className="folder-actions">
-            <button className="icon-btn" onClick={e => { e.stopPropagation(); onNewProject(folder.id); }} title="Novo projeto nesta pasta" aria-label="Novo projeto nesta pasta">+</button>
-            <button
-              className={'icon-btn schedule-folder-btn' + (activeFolderScheduleId === folder.id ? ' active' : '')}
-              onClick={e => { e.stopPropagation(); onOpenFolderSchedule(folder); }}
-              title="Cronograma desta pasta"
-              aria-label="Cronograma desta pasta"
-            >📅</button>
-            <button className="icon-btn" onClick={e => openRenameFolderPrompt(folder, e)} title="Renomear pasta" aria-label="Renomear pasta">✎</button>
-            <button className="icon-btn delete-col" onClick={e => deleteFolder(folder, e)} title="Excluir pasta" aria-label="Excluir pasta">✕</button>
-          </div>
-        </div>
-        {isOpen && (
-          <div className="folder-children">
-            {children.length === 0 ? (
-              <p className="folder-empty">Nenhum projeto aqui ainda.</p>
-            ) : (
-              children.map(renderProjectRow)
-            )}
-          </div>
+      <aside className="sidebar sidebar-collapsed">
+        <button className="sidebar-icon-btn" onClick={toggleCollapsed} title="Expandir menu" aria-label="Expandir menu">
+          <ChevronIcon direction="right" width={16} height={16} />
+        </button>
+        <button className="sidebar-icon-btn" onClick={() => onNewProject()} title="Novo Projeto" aria-label="Novo Projeto"><PlusIcon width={17} height={17} /></button>
+        <button className="sidebar-icon-btn" onClick={() => setPickerOpen(true)} title="Projetos" aria-label="Projetos"><FolderIcon width={17} height={17} /></button>
+        <button
+          className={'sidebar-icon-btn' + (isGlobalScheduleActive ? ' active' : '')}
+          onClick={onOpenGlobalSchedule}
+          title="Cronograma Geral"
+          aria-label="Cronograma Geral"
+        ><CalendarIcon width={17} height={17} /></button>
+
+        <div className="sidebar-collapsed-divider" />
+
+        <button className="sidebar-icon-btn" onClick={onOpenSearch} title="Buscar" aria-label="Buscar"><SearchIcon width={17} height={17} /></button>
+        <button className="sidebar-icon-btn" onClick={onOpenTrash} title="Lixeira" aria-label="Lixeira"><TrashIcon width={17} height={17} /></button>
+        <button className="sidebar-icon-btn" onClick={onOpenResources} title="Recursos" aria-label="Recursos"><UsersIcon width={17} height={17} /></button>
+        <button className="sidebar-icon-btn" onClick={onOpenConflicts} title="Conflitos" aria-label="Conflitos"><AlertTriangleIcon width={17} height={17} /></button>
+        {isAdmin && (
+          <button className="sidebar-icon-btn" onClick={onOpenAdminPanel} title="Administração" aria-label="Administração"><SettingsIcon width={17} height={17} /></button>
         )}
-      </div>
+        {canSeeCompletions && (
+          <button className="sidebar-icon-btn" onClick={onOpenCompletions} title="Conclusões" aria-label="Conclusões"><CheckSquareIcon width={17} height={17} /></button>
+        )}
+
+        <div className="sidebar-collapsed-spacer" />
+
+        {userEmail && (
+          <button className="sidebar-icon-btn" onClick={onOpenMyAccount} title={userEmail} aria-label="Minha conta"><UserCircleIcon width={17} height={17} /></button>
+        )}
+        <button className="sidebar-icon-btn" onClick={onLogout} title="Sair" aria-label="Sair"><LogOutIcon width={17} height={17} /></button>
+
+        {promptModal}
+        {pickerModal}
+      </aside>
     );
   }
 
   return (
     <aside className="sidebar">
-      <h2>📁 Projetos</h2>
+      <div className="sidebar-title-row">
+        <span className="sidebar-title"><FolderIcon width={19} height={19} className="sidebar-title-icon" /> Projetos</span>
+        <button className="sidebar-icon-btn sidebar-collapse-btn" onClick={toggleCollapsed} title="Recolher menu" aria-label="Recolher menu">
+          <ChevronIcon direction="left" width={16} height={16} />
+        </button>
+      </div>
       <div className="sidebar-actions">
-        <button className="new-project-btn" onClick={() => onNewProject()}>+ Novo Projeto</button>
-        <button className="new-folder-btn" onClick={openAddFolderPrompt}>+ Nova Pasta</button>
+        <button className="new-project-btn" onClick={() => onNewProject()}><PlusIcon width={14} height={14} /> Novo Projeto</button>
+
+        <button className="sidebar-open-picker-btn" onClick={() => setPickerOpen(true)}>
+          <FolderIcon width={15} height={15} /> Ver projetos e pastas
+        </button>
+
         <button
-          className={'schedule-general-btn' + (isGlobalScheduleActive ? ' active' : '')}
+          className={'sidebar-icon-row-btn sidebar-schedule-general-btn' + (isGlobalScheduleActive ? ' active' : '')}
           onClick={onOpenGlobalSchedule}
         >
-          📅 Cronograma Geral
+          <CalendarIcon width={14} height={14} /> Cronograma Geral
         </button>
-        <button className="sidebar-utility-btn" onClick={onOpenSearch}>🔍 Buscar</button>
 
         <button type="button" className="sidebar-tools-toggle" onClick={() => setToolsOpen(o => !o)}>
           {toolsOpen ? '▾' : '▸'} Mais opções
         </button>
         {toolsOpen && (
           <div className="sidebar-utility-list">
-            <button className="sidebar-utility-btn" onClick={onOpenTrash}>🗑️ Lixeira</button>
-            <button className="sidebar-utility-btn" onClick={onOpenResources}>🧑‍💼 Recursos</button>
-            <button className="sidebar-utility-btn" onClick={onOpenConflicts}>⚠ Conflitos</button>
+            <button className="sidebar-utility-btn" onClick={onOpenSearch}><SearchIcon width={14} height={14} /> Buscar</button>
+            <button className="sidebar-utility-btn" onClick={onOpenTrash}><TrashIcon width={14} height={14} /> Lixeira</button>
+            <button className="sidebar-utility-btn" onClick={onOpenResources}><UsersIcon width={14} height={14} /> Recursos</button>
+            <button className="sidebar-utility-btn" onClick={onOpenConflicts}><AlertTriangleIcon width={14} height={14} /> Conflitos</button>
             {isAdmin && (
-              <button className="sidebar-utility-btn" onClick={onOpenAdminPanel}>⚙️ Administração</button>
+              <button className="sidebar-utility-btn" onClick={onOpenAdminPanel}><SettingsIcon width={14} height={14} /> Administração</button>
+            )}
+            {canSeeCompletions && (
+              <button className="sidebar-utility-btn" onClick={onOpenCompletions}><CheckSquareIcon width={14} height={14} /> Conclusões</button>
             )}
           </div>
         )}
       </div>
-      <div className="project-list">
-        {(loading || foldersLoading) ? (
-          <Spinner />
-        ) : sidebarItems.length === 0 ? (
-          <p className="sidebar-empty">Nenhum projeto ainda.</p>
+
+      <div className="sidebar-current-project-box">
+        <span className="sidebar-current-project-label">Projeto atual</span>
+        {currentProject ? (
+          <button className="sidebar-current-project-name" onClick={() => setPickerOpen(true)}>
+            {currentProject.name}
+            {currentHasConflict && (
+              <span className="conflict-badge" title="Conflito de recurso">
+                <AlertTriangleIcon width={11} height={11} />
+              </span>
+            )}
+            {currentPending > 0 && <span className="pending-badge">{currentPending}</span>}
+          </button>
         ) : (
-          sidebarItems.map(item => item.kind === 'folder' ? renderFolderRow(item.data) : renderProjectRow(item.data))
+          <p className="sidebar-empty">Nenhum projeto selecionado ainda.</p>
         )}
       </div>
+
+      <div className="sidebar-collapsed-spacer" />
+
       {archivedCount > 0 && (
-        <button className="archived-link" onClick={onOpenArchived}>📦 Arquivados ({archivedCount})</button>
+        <button className="archived-link" onClick={onOpenArchived}><ArchiveIcon width={13} height={13} /> Arquivados ({archivedCount})</button>
       )}
 
       {userEmail && (
         <div className="sidebar-user-row">
           <button className="sidebar-user-email" title="Minha conta" onClick={onOpenMyAccount}>
-            👤 <span className="sidebar-user-email-text">{userEmail}</span>
+            <UserCircleIcon width={15} height={15} /> <span className="sidebar-user-email-text">{userEmail}</span>
           </button>
           <button className="sidebar-logout-btn" onClick={onLogout}>Sair</button>
         </div>
       )}
 
-      {textPromptConfig && (
-        <TextPromptModal
-          title={textPromptConfig.title}
-          label={textPromptConfig.label}
-          initialValue={textPromptConfig.initialValue}
-          confirmLabel={textPromptConfig.confirmLabel}
-          onConfirm={textPromptConfig.onConfirm}
-          onClose={() => setTextPromptConfig(null)}
-        />
-      )}
+      {promptModal}
+      {pickerModal}
     </aside>
   );
 }

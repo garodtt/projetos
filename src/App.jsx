@@ -11,8 +11,10 @@ import ArchivedProjectsModal from './components/ArchivedProjectsModal';
 import ResourcesModal from './components/ResourcesModal';
 import ConflictsModal from './components/ConflictsModal';
 import AdminPanelModal from './components/AdminPanelModal';
+import CompletionsModal from './components/CompletionsModal';
 import ProjectHistoryTab from './components/ProjectHistoryTab';
 import MyAccountModal from './components/MyAccountModal';
+import { FileTextIcon, HistoryIcon } from './components/icons/Icons';
 import ActivitiesTab from './components/activities/ActivitiesTab';
 import TasksTab from './components/tasks/TasksTab';
 import ScheduleTab from './components/schedule/ScheduleTab';
@@ -44,6 +46,7 @@ export default function App() {
   const [conflictsModalOpen, setConflictsModalOpen] = useState(false);
   const [adminPanelOpen, setAdminPanelOpen] = useState(false);
   const [myAccountOpen, setMyAccountOpen] = useState(false);
+  const [completionsOpen, setCompletionsOpen] = useState(false);
   const [currentUserRole, setCurrentUserRole] = useState(null);
 
   const [mainView, setMainView] = useState('project');
@@ -53,7 +56,7 @@ export default function App() {
 
   const loadProjects = useCallback(async () => {
     const { data, error } = await supabase
-      .from('projects').select('*').order('created_at', { ascending: false });
+      .from('projects').select('*, areas(name)').order('created_at', { ascending: false });
     if (error) { alert('Erro ao carregar projetos: ' + error.message); setProjectsLoading(false); return; }
     setProjects(data);
     setProjectsLoading(false);
@@ -238,6 +241,8 @@ export default function App() {
         onOpenConflicts={() => setConflictsModalOpen(true)}
         isAdmin={currentUserRole === 'admin'}
         onOpenAdminPanel={() => setAdminPanelOpen(true)}
+        canSeeCompletions={currentUserRole === 'admin' || currentUserRole === 'coordenador'}
+        onOpenCompletions={() => setCompletionsOpen(true)}
         userEmail={session.user.email}
         onLogout={handleLogout}
         onOpenMyAccount={() => setMyAccountOpen(true)}
@@ -261,7 +266,7 @@ export default function App() {
             <div className="project-header-block">
               <div className="project-header">
                 <h1>{currentProject.name}</h1>
-                <button className="secondary" onClick={openEditProjectModal}>📄 Resumo</button>
+                <button className="secondary" onClick={openEditProjectModal}><FileTextIcon width={14} height={14} /> Resumo</button>
               </div>
               <div className="project-header-secondary-row">
                 <button
@@ -278,7 +283,7 @@ export default function App() {
               <button className={'tab-btn' + (activeTab === 'kanban' ? ' active' : '')} onClick={() => setActiveTab('kanban')}>Tarefas</button>
               <button className={'tab-btn' + (activeTab === 'schedule' ? ' active' : '')} onClick={() => setActiveTab('schedule')}>Cronograma</button>
               {currentUserRole === 'admin' && (
-                <button className={'tab-btn' + (activeTab === 'history' ? ' active' : '')} onClick={() => setActiveTab('history')}>📜 Histórico</button>
+                <button className={'tab-btn' + (activeTab === 'history' ? ' active' : '')} onClick={() => setActiveTab('history')}><HistoryIcon width={14} height={14} /> Histórico</button>
               )}
             </div>
 
@@ -371,6 +376,10 @@ export default function App() {
 
       {myAccountOpen && (
         <MyAccountModal session={session} currentUserRole={currentUserRole} onClose={() => setMyAccountOpen(false)} />
+      )}
+
+      {completionsOpen && (
+        <CompletionsModal onClose={() => setCompletionsOpen(false)} />
       )}
     </div>
   );

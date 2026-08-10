@@ -48,12 +48,12 @@ export default function CombinedScheduleView({ scope, onOpenProject }) {
 
     if (tasksRes.data.length) {
       const { data: resRows, error: resError } = await supabase
-        .from('schedule_task_resources').select('task_id, hours_per_day, resources(name)')
+        .from('schedule_task_resources').select('task_id, resources(name)')
         .in('task_id', tasksRes.data.map(t => t.id));
       if (!resError) {
         const summary = {};
         (resRows || []).forEach(r => {
-          const label = (r.resources?.name || '(recurso)') + ' (' + r.hours_per_day + 'h)';
+          const label = r.resources?.name || '(recurso)';
           summary[r.task_id] = summary[r.task_id] ? summary[r.task_id] + ', ' + label : label;
         });
         setResourceSummaryByTaskId(summary);

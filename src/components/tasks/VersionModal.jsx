@@ -181,8 +181,12 @@ export default function VersionModal({ projectId, columnId, version, nextPositio
             <input type="date" value={date} onChange={e => setDate(e.target.value)} />
           </div>
           <div>
-            <label>Prazo (opcional)</label>
-            <input type="date" value={dueDate} onChange={e => setDueDate(e.target.value)} />
+            <label>Prazo (opcional){version?.schedule_task_id && ' — vem do Cronograma'}</label>
+            {version?.schedule_task_id ? (
+              <input type="date" value={dueDate} disabled title="Esse card veio do Cronograma — o prazo é o término da tarefa lá, não dá pra editar aqui" />
+            ) : (
+              <input type="date" value={dueDate} onChange={e => setDueDate(e.target.value)} />
+            )}
           </div>
           <div>
             <label>Complexidade</label>

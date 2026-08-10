@@ -12,7 +12,6 @@ import { CalendarIcon, FileTextIcon, BarChartIcon } from '../icons/Icons';
 import { computeDateRange, addDaysToDate, daysBetweenDates, hasCircularDependency, parsePredecessorTokens, formatPredecessorToken } from '../../utils/schedule';
 import { formatDate } from '../../utils/format';
 import { computeEndDateWithCalendar, fetchScheduleCalendar, resolveBusinessDayChoice, snapToNextBusinessDay } from '../../utils/businessDays';
-import { checkConflictsForTaskDateChange } from '../../utils/resources';
 import { exportSchedulePdf } from '../../utils/exportPdf';
 
 const TABLE_WIDTH_STORAGE_KEY = 'cronograma_table_width';
@@ -57,12 +56,12 @@ export default function ScheduleTab({ projectId, projectName, onResourcesChanged
 
     if (tasksRes.data.length) {
       const { data: resRows, error: resError } = await supabase
-        .from('schedule_task_resources').select('task_id, hours_per_day, resources(name)')
+        .from('schedule_task_resources').select('task_id, resources(name)')
         .in('task_id', tasksRes.data.map(t => t.id));
       if (!resError) {
         const summary = {};
         (resRows || []).forEach(r => {
-          const label = (r.resources?.name || '(recurso)') + ' (' + r.hours_per_day + 'h)';
+          const label = r.resources?.name || '(recurso)';
           summary[r.task_id] = summary[r.task_id] ? summary[r.task_id] + ', ' + label : label;
         });
         setResourceSummaryByTaskId(summary);
@@ -298,21 +297,6 @@ export default function ScheduleTab({ projectId, projectName, onResourcesChanged
       showToast('Datas ajustadas em ' + (entries.length - 1) + ' tarefa(s) dependente(s)');
     }
 
-    // As datas já foram salvas acima — relemos do banco dentro da checagem,
-    // então não precisa (e não deve) passar nenhum valor local aqui.
-    const conflictChecks = await Promise.all(entries.map(([id]) => checkConflictsForTaskDateChange(id)));
-    const allConflicts = conflictChecks.flat();
-    if (allConflicts.length) {
-      const seen = new Set();
-      const lines = [];
-      allConflicts.forEach(c => {
-        const key = c.resourceName + '|' + c.projectName + '|' + c.taskName;
-        if (seen.has(key)) return;
-        seen.add(key);
-        lines.push(`${c.resourceName}: ${c.projectName} / ${c.taskName} (${c.existingHours}h) — total ${c.total}h de ${c.capacity}h`);
-      });
-      alert('Aviso de conflito de recurso após a mudança de data:\n\n' + lines.join('\n'));
-    }
     onResourcesChanged?.();
   }
 
@@ -503,7 +487,7 @@ export default function ScheduleTab({ projectId, projectName, onResourcesChanged
   }
 
   function handleExportPdf() {
-    exportSchedulePdf(projectName, tasks, displayNumberByTaskId, predecessorsTextByTaskId);
+    exportSchedulePdf(projectName, tasks, displayNumberByTaskId);
   }
 
   function handleResourcesSaved() {

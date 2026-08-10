@@ -2,9 +2,11 @@ import { useState, useEffect, useCallback, useMemo } from 'react';
 import { supabase } from '../lib/supabaseClient';
 import { useToast } from './Toast';
 import Spinner from './Spinner';
+import { SettingsIcon, PencilIcon, TrashIcon, PlusIcon, FolderIcon, UserCircleIcon, LogOutIcon } from './icons/Icons';
 
 export default function AdminPanelModal({ onClose }) {
   const showToast = useToast();
+  const [activeTab, setActiveTab] = useState('usuarios');
   const [profiles, setProfiles] = useState([]);
   const [areas, setAreas] = useState([]);
   const [userAreas, setUserAreas] = useState([]);
@@ -13,6 +15,7 @@ export default function AdminPanelModal({ onClose }) {
   const [areaPopupForId, setAreaPopupForId] = useState(null);
   const [selectedUserIds, setSelectedUserIds] = useState(() => new Set());
   const [bulkAreaId, setBulkAreaId] = useState('');
+  const [bulkRole, setBulkRole] = useState('');
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -77,10 +80,41 @@ export default function AdminPanelModal({ onClose }) {
     });
     showToast('Área atribuída a ' + selectedUserIds.size + ' usuário(s)');
     setSelectedUserIds(new Set());
+    setBulkAreaId('');
+  }
+
+  async function handleBulkChangeRole() {
+    if (!bulkRole || !selectedUserIds.size) return;
+    const ids = Array.from(selectedUserIds);
+    const { error } = await supabase.from('user_profiles').update({ role: bulkRole }).in('id', ids);
+    if (error) { alert('Erro ao trocar papel em lote: ' + error.message); return; }
+    setProfiles(prev => prev.map(p => (ids.includes(p.id) ? { ...p, role: bulkRole } : p)));
+    showToast('Papel atualizado pra ' + ids.length + ' usuário(s)');
+    setSelectedUserIds(new Set());
+    setBulkRole('');
+  }
+
+  async function handleBulkDisable() {
+    if (!selectedUserIds.size) return;
+    const ids = Array.from(selectedUserIds);
+    if (!confirm('Desativar o acesso de ' + ids.length + ' usuário(s)? Eles não conseguem mais acessar nada até serem reativados.')) return;
+    const now = new Date().toISOString();
+    const { error } = await supabase.from('user_profiles').update({ disabled_at: now }).in('id', ids);
+    if (error) { alert('Erro ao desativar: ' + error.message); return; }
+    setProfiles(prev => prev.map(p => (ids.includes(p.id) ? { ...p, disabled_at: now } : p)));
+    showToast(ids.length + ' usuário(s) desativado(s)');
+    setSelectedUserIds(new Set());
+  }
+
+  async function handleReactivate(profile) {
+    const { error } = await supabase.from('user_profiles').update({ disabled_at: null }).eq('id', profile.id);
+    if (error) { alert('Erro ao reativar: ' + error.message); return; }
+    setProfiles(prev => prev.map(p => (p.id === profile.id ? { ...p, disabled_at: null } : p)));
+    showToast(profile.email + ' reativado');
   }
 
   async function handleRoleChange(profile, newRole) {
-    if (profile.role === 'admin' && newRole === 'usuario') {
+    if (profile.role === 'admin' && newRole !== 'admin') {
       const remainingAdmins = profiles.filter(p => p.role === 'admin' && p.id !== profile.id).length;
       if (remainingAdmins === 0) {
         alert('Não dá pra rebaixar — precisa sobrar pelo menos 1 admin no sistema.');
@@ -146,104 +180,149 @@ export default function AdminPanelModal({ onClose }) {
   return (
     <div className="overlay">
       <div className="modal wide">
-        <h3>⚙️ Administração</h3>
+        <h3><SettingsIcon className="modal-title-icon" /> Administração</h3>
 
-        <h4 className="admin-section-title">Áreas</h4>
-        <div className="admin-areas-list">
-          {areas.map(area => (
-            <span key={area.id} className="admin-area-chip">
-              {area.name}
-              {area.name !== 'Geral' && (
-                <>
-                  <button type="button" onClick={() => handleRenameArea(area)} title="Renomear área">✎</button>
-                  <button type="button" onClick={() => handleDeleteArea(area)} title="Excluir área">×</button>
-                </>
-              )}
-            </span>
-          ))}
-        </div>
-        <div className="admin-add-area-row">
-          <input
-            type="text"
-            placeholder="Nome da área nova (ex: TI, Comercial)"
-            value={newAreaName}
-            onChange={e => setNewAreaName(e.target.value)}
-            onKeyDown={e => { if (e.key === 'Enter') { e.preventDefault(); handleAddArea(); } }}
-          />
-          <button type="button" className="secondary small" onClick={handleAddArea}>+ Adicionar área</button>
+        <div className="tabs">
+          <button className={'tab-btn' + (activeTab === 'usuarios' ? ' active' : '')} onClick={() => setActiveTab('usuarios')}>Usuários</button>
+          <button className={'tab-btn' + (activeTab === 'areas' ? ' active' : '')} onClick={() => setActiveTab('areas')}>Áreas</button>
         </div>
 
-        <h4 className="admin-section-title">Usuários</h4>
-        <p className="version-column-hint">
-          Papel <strong>Admin</strong> enxerga todas as áreas automaticamente, então não tem seletor de área pra esse papel — nem entra na seleção em lote abaixo.
-        </p>
-        <div className="admin-users-table-wrap">
-          <table className="admin-users-table">
-            <thead>
-              <tr>
-                <th>
-                  <input
-                    type="checkbox"
-                    checked={selectableProfiles.length > 0 && selectedUserIds.size === selectableProfiles.length}
-                    onChange={toggleSelectAll}
-                    title="Selecionar todos"
-                  />
-                </th>
-                <th>E-mail</th>
-                <th>Papel</th>
-                <th>Áreas</th>
-              </tr>
-            </thead>
-            <tbody>
-              {profiles.map(profile => (
-                <tr key={profile.id}>
-                  <td>
+        <div className={'panel' + (activeTab === 'areas' ? ' active' : '')}>
+          <div className="admin-areas-list">
+            {areas.map(area => (
+              <span key={area.id} className="admin-area-chip">
+                <span className="admin-area-chip-name">{area.name}</span>
+                {area.name !== 'Geral' && (
+                  <span className="admin-area-chip-actions">
+                    <button type="button" className="icon-btn-sm" onClick={() => handleRenameArea(area)} title="Renomear área">
+                      <PencilIcon width={13} height={13} />
+                    </button>
+                    <button type="button" className="icon-btn-sm icon-btn-danger" onClick={() => handleDeleteArea(area)} title="Excluir área">
+                      <TrashIcon width={13} height={13} />
+                    </button>
+                  </span>
+                )}
+              </span>
+            ))}
+          </div>
+          <div className="admin-add-area-row">
+            <input
+              type="text"
+              placeholder="Nome da área nova (ex: TI, Comercial)"
+              value={newAreaName}
+              onChange={e => setNewAreaName(e.target.value)}
+              onKeyDown={e => { if (e.key === 'Enter') { e.preventDefault(); handleAddArea(); } }}
+            />
+            <button type="button" className="secondary small admin-add-area-btn" onClick={handleAddArea}>
+              <PlusIcon width={14} height={14} /> Adicionar área
+            </button>
+          </div>
+        </div>
+
+        <div className={'panel' + (activeTab === 'usuarios' ? ' active' : '')}>
+          <p className="version-column-hint">Admin vê todas as áreas automaticamente — por isso não tem seletor de área pra esse papel.</p>
+
+          {selectedUserIds.size > 0 && (
+            <div className="admin-bulk-assign-row active">
+              <span className="admin-bulk-count">{selectedUserIds.size}</span>
+              <span className="admin-bulk-assign-label">selecionado(s)</span>
+
+              <div className="admin-bulk-action-group">
+                <FolderIcon width={13} height={13} className="admin-bulk-action-icon" />
+                <select value={bulkAreaId} onChange={e => setBulkAreaId(e.target.value)}>
+                  <option value="">Atribuir área…</option>
+                  {areas.map(a => <option key={a.id} value={a.id}>{a.name}</option>)}
+                </select>
+                <button type="button" className="secondary small" onClick={handleBulkAssignArea} disabled={!bulkAreaId}>
+                  Atribuir
+                </button>
+              </div>
+
+              <div className="admin-bulk-action-group">
+                <UserCircleIcon width={13} height={13} className="admin-bulk-action-icon" />
+                <select value={bulkRole} onChange={e => setBulkRole(e.target.value)}>
+                  <option value="">Trocar papel…</option>
+                  <option value="usuario">Usuário</option>
+                  <option value="coordenador">Coordenador</option>
+                  <option value="admin">Admin</option>
+                </select>
+                <button type="button" className="secondary small" onClick={handleBulkChangeRole} disabled={!bulkRole}>
+                  Trocar
+                </button>
+              </div>
+
+              <div className="admin-bulk-action-group admin-bulk-action-danger">
+                <button type="button" className="secondary small icon-btn-danger-bg" onClick={handleBulkDisable}>
+                  <LogOutIcon width={13} height={13} /> Desativar acesso
+                </button>
+              </div>
+            </div>
+          )}
+
+          <div className="admin-users-table-wrap">
+            <table className="admin-users-table">
+              <thead>
+                <tr>
+                  <th>
                     <input
                       type="checkbox"
-                      checked={selectedUserIds.has(profile.id)}
-                      disabled={profile.role === 'admin'}
-                      onChange={() => toggleSelectUser(profile.id)}
+                      checked={selectableProfiles.length > 0 && selectedUserIds.size === selectableProfiles.length}
+                      onChange={toggleSelectAll}
+                      title="Selecionar todos"
                     />
-                  </td>
-                  <td>{profile.email}</td>
-                  <td>
-                    <select value={profile.role} onChange={e => handleRoleChange(profile, e.target.value)}>
-                      <option value="usuario">Usuário</option>
-                      <option value="admin">Admin</option>
-                    </select>
-                  </td>
-                  <td>
-                    {profile.role === 'admin' ? (
-                      <span className="admin-area-summary muted" title="Admin já vê todas as áreas automaticamente">Todas (admin)</span>
-                    ) : (
-                      <button
-                        type="button"
-                        className="secondary small"
-                        onClick={() => setAreaPopupForId(profile.id)}
-                      >
-                        {summarizeAreas(profile)} ▾
-                      </button>
-                    )}
-                  </td>
+                  </th>
+                  <th>E-mail</th>
+                  <th>Papel</th>
+                  <th>Áreas</th>
+                  <th>Status</th>
                 </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
-
-        <div className="admin-bulk-assign-row">
-          <select value={bulkAreaId} onChange={e => setBulkAreaId(e.target.value)}>
-            <option value="">Escolha uma área…</option>
-            {areas.map(a => <option key={a.id} value={a.id}>{a.name}</option>)}
-          </select>
-          <button
-            type="button"
-            className="secondary small"
-            onClick={handleBulkAssignArea}
-            disabled={!bulkAreaId || !selectedUserIds.size}
-          >
-            Atribuir aos {selectedUserIds.size} selecionado(s)
-          </button>
+              </thead>
+              <tbody>
+                {profiles.map(profile => (
+                  <tr key={profile.id} className={profile.disabled_at ? 'admin-user-row-disabled' : ''}>
+                    <td>
+                      <input
+                        type="checkbox"
+                        checked={selectedUserIds.has(profile.id)}
+                        disabled={profile.role === 'admin'}
+                        onChange={() => toggleSelectUser(profile.id)}
+                      />
+                    </td>
+                    <td>{profile.email}</td>
+                    <td>
+                      <select value={profile.role} onChange={e => handleRoleChange(profile, e.target.value)}>
+                        <option value="usuario">Usuário</option>
+                        <option value="coordenador">Coordenador</option>
+                        <option value="admin">Admin</option>
+                      </select>
+                    </td>
+                    <td>
+                      {profile.role === 'admin' ? (
+                        <span className="admin-area-summary muted" title="Admin já vê todas as áreas automaticamente">Todas (admin)</span>
+                      ) : (
+                        <button
+                          type="button"
+                          className="secondary small"
+                          onClick={() => setAreaPopupForId(profile.id)}
+                        >
+                          {summarizeAreas(profile)} ▾
+                        </button>
+                      )}
+                    </td>
+                    <td>
+                      {profile.disabled_at ? (
+                        <button type="button" className="secondary small" onClick={() => handleReactivate(profile)}>
+                          Desativado — Reativar
+                        </button>
+                      ) : (
+                        <span className="admin-area-summary muted">Ativo</span>
+                      )}
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
         </div>
 
         <div className="actions">
