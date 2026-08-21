@@ -4,7 +4,7 @@ import LoginScreen from './components/LoginScreen';
 import UpdatePasswordScreen from './components/UpdatePasswordScreen';
 import Sidebar from './components/Sidebar';
 import ProjectModal from './components/ProjectModal';
-import ProjectVersionModal from './components/ProjectVersionModal';
+import ProjectView from './components/ProjectView';
 import GlobalSearchModal from './components/GlobalSearchModal';
 import TrashModal from './components/TrashModal';
 import ArchivedProjectsModal from './components/ArchivedProjectsModal';
@@ -12,15 +12,25 @@ import ResourcesModal from './components/ResourcesModal';
 import ConflictsModal from './components/ConflictsModal';
 import AdminPanelModal from './components/AdminPanelModal';
 import CompletionsModal from './components/CompletionsModal';
-import ProjectHistoryTab from './components/ProjectHistoryTab';
 import MyAccountModal from './components/MyAccountModal';
-import { FileTextIcon, HistoryIcon } from './components/icons/Icons';
-import ActivitiesTab from './components/activities/ActivitiesTab';
-import TasksTab from './components/tasks/TasksTab';
-import ScheduleTab from './components/schedule/ScheduleTab';
+import { XIcon } from './components/icons/Icons';
 import CombinedScheduleView from './components/schedule/CombinedScheduleView';
 import Spinner from './components/Spinner';
 import { computeAllConflicts } from './utils/resources';
+
+const OPEN_TABS_KEY = 'gp_open_project_tabs';
+const ACTIVE_TAB_KEY = 'gp_active_project_tab';
+const MAIN_VIEW_KEY = 'gp_main_view';
+const COMBINED_SCOPE_KEY = 'gp_combined_scope';
+
+function readJSON(key, fallback) {
+  try {
+    const raw = localStorage.getItem(key);
+    return raw ? JSON.parse(raw) : fallback;
+  } catch {
+    return fallback;
+  }
+}
 
 export default function App() {
   // undefined = ainda checando se há sessão; null = deslogado; objeto = logado
@@ -29,16 +39,16 @@ export default function App() {
   const [projects, setProjects] = useState([]);
   const [projectsLoading, setProjectsLoading] = useState(true);
   const [pendingCounts, setPendingCounts] = useState({});
+  const [projectProgress, setProjectProgress] = useState({});
   const [resourceConflictProjectIds, setResourceConflictProjectIds] = useState(new Set());
-  const [currentProjectId, setCurrentProjectId] = useState(null);
-  const [currentProject, setCurrentProject] = useState(null);
-  const [projectLoading, setProjectLoading] = useState(false);
-  const [activeTab, setActiveTab] = useState('activities');
+  const [openProjectIds, setOpenProjectIds] = useState(() => readJSON(OPEN_TABS_KEY, []));
+  const [activeProjectId, setActiveProjectId] = useState(() => {
+    try { return localStorage.getItem(ACTIVE_TAB_KEY) || null; } catch { return null; }
+  });
+  const [jumpRequest, setJumpRequest] = useState(null);
   const [projectModalOpen, setProjectModalOpen] = useState(false);
   const [projectModalMode, setProjectModalMode] = useState('new');
   const [initialFolderId, setInitialFolderId] = useState(null);
-  const [taskRefreshTick, setTaskRefreshTick] = useState(0);
-  const [versionModalOpen, setVersionModalOpen] = useState(false);
   const [searchModalOpen, setSearchModalOpen] = useState(false);
   const [trashModalOpen, setTrashModalOpen] = useState(false);
   const [archivedModalOpen, setArchivedModalOpen] = useState(false);
@@ -49,10 +59,11 @@ export default function App() {
   const [completionsOpen, setCompletionsOpen] = useState(false);
   const [currentUserRole, setCurrentUserRole] = useState(null);
 
-  const [mainView, setMainView] = useState('project');
-  const [combinedScope, setCombinedScope] = useState(null);
-
-  const bumpTaskRefresh = useCallback(() => setTaskRefreshTick(t => t + 1), []);
+  const [mainView, setMainView] = useState(() => {
+    try { return localStorage.getItem(MAIN_VIEW_KEY) || 'projectTabs'; } catch { return 'projectTabs'; }
+  });
+  const [combinedScope, setCombinedScope] = useState(() => readJSON(COMBINED_SCOPE_KEY, null));
+  const [globalTaskRefreshTick, setGlobalTaskRefreshTick] = useState(0);
 
   const loadProjects = useCallback(async () => {
     const { data, error } = await supabase
@@ -84,12 +95,43 @@ export default function App() {
     setPendingCounts(counts);
   }, []);
 
+  // Progresso do projeto como um todo: soma TODOS os itens de checklist de
+  // TODOS os cards do projeto (não coluna por coluna) — concluídos / total.
+  // 2 tarefas com 2 itens cada = 4 no total; completar 1 tarefa inteira
+  // (2 itens) = 50%.
+  const loadProjectProgress = useCallback(async () => {
+    const { data, error } = await supabase.from('versions').select('project_id, checklist').is('deleted_at', null);
+    if (error) { console.error(error); return; }
+
+    const totals = {};
+    (data || []).forEach(v => {
+      const items = v.checklist || [];
+      if (!totals[v.project_id]) totals[v.project_id] = { done: 0, total: 0 };
+      totals[v.project_id].total += items.length;
+      totals[v.project_id].done += items.filter(i => i.done).length;
+    });
+
+    const percents = {};
+    Object.entries(totals).forEach(([pid, t]) => {
+      percents[pid] = t.total > 0 ? Math.round((t.done / t.total) * 100) : null;
+    });
+    setProjectProgress(percents);
+  }, []);
+
   const refreshConflicts = useCallback(async () => {
     const conflicts = await computeAllConflicts();
     const ids = new Set();
     conflicts.forEach(c => c.tasks.forEach(t => ids.add(t.projectId)));
     setResourceConflictProjectIds(ids);
   }, []);
+
+  // Junta os dois refreshes que dependem dos cards (pendências + progresso)
+  // num só, pra não precisar espalhar duas props de refresh pelos
+  // componentes filhos — quem já chamava loadPendingCounts como
+  // onDataChanged agora chama isso, e ganha o progresso de brinde.
+  const refreshCardAggregates = useCallback(async () => {
+    await Promise.all([loadPendingCounts(), loadProjectProgress()]);
+  }, [loadPendingCounts, loadProjectProgress]);
 
   useEffect(() => {
     supabase.auth.getSession().then(({ data }) => setSession(data.session));
@@ -111,18 +153,20 @@ export default function App() {
   useEffect(() => {
     if (!session) return;
     loadProjects();
-    loadPendingCounts();
+    refreshCardAggregates();
     refreshConflicts();
-  }, [session, loadProjects, loadPendingCounts, refreshConflicts]);
+  }, [session, loadProjects, refreshCardAggregates, refreshConflicts]);
+
+  useEffect(() => { localStorage.setItem(OPEN_TABS_KEY, JSON.stringify(openProjectIds)); }, [openProjectIds]);
+  useEffect(() => {
+    if (activeProjectId) localStorage.setItem(ACTIVE_TAB_KEY, activeProjectId);
+    else localStorage.removeItem(ACTIVE_TAB_KEY);
+  }, [activeProjectId]);
+  useEffect(() => { localStorage.setItem(MAIN_VIEW_KEY, mainView); }, [mainView]);
+  useEffect(() => { localStorage.setItem(COMBINED_SCOPE_KEY, JSON.stringify(combinedScope)); }, [combinedScope]);
 
   async function handleLogout() {
     await supabase.auth.signOut();
-  }
-
-  async function refreshCurrentProject() {
-    if (!currentProjectId) return;
-    const { data, error } = await supabase.from('projects').select('*').eq('id', currentProjectId).single();
-    if (!error && data) setCurrentProject(data);
   }
 
   async function createDefaultColumns(projectId) {
@@ -137,19 +181,27 @@ export default function App() {
     if (error) alert('Não foi possível criar as colunas padrão: ' + error.message);
   }
 
-  async function selectProject(id, tab) {
-    setMainView('project');
-    if (id === currentProjectId) {
-      if (tab) setActiveTab(tab);
-      return;
-    }
-    setCurrentProjectId(id);
-    setProjectLoading(true);
-    setActiveTab(tab || 'activities');
-    const { data, error } = await supabase.from('projects').select('*').eq('id', id).single();
-    if (error) { alert('Erro ao carregar projeto: ' + error.message); setProjectLoading(false); return; }
-    setCurrentProject(data);
-    setProjectLoading(false);
+  // Abre um projeto numa aba — se já estiver aberto, só troca pra ela (sem
+  // recarregar nada, o estado da aba continua onde estava). Se não, cria
+  // uma aba nova. 'tab' é a sub-aba (Atividades/Tarefas/Cronograma) que
+  // deve ficar ativa dentro dessa aba de projeto, se especificado.
+  function selectProject(id, tab) {
+    setMainView('projectTabs');
+    setOpenProjectIds(prev => (prev.includes(id) ? prev : [...prev, id]));
+    setActiveProjectId(id);
+    if (tab) setJumpRequest({ projectId: id, tab, nonce: Date.now() });
+  }
+
+  function closeProjectTab(id, e) {
+    e?.stopPropagation();
+    setOpenProjectIds(prev => {
+      const idx = prev.indexOf(id);
+      const next = prev.filter(pid => pid !== id);
+      if (activeProjectId === id) {
+        setActiveProjectId(next[idx - 1] || next[0] || null);
+      }
+      return next;
+    });
   }
 
   function openNewProjectModal(folderId = null) {
@@ -158,43 +210,32 @@ export default function App() {
     setProjectModalOpen(true);
   }
 
-  function openEditProjectModal() {
-    setProjectModalMode('edit');
-    setProjectModalOpen(true);
-  }
-
   async function handleProjectSaved(savedProject, isNew) {
     setProjectModalOpen(false);
     await loadProjects();
     if (isNew) await createDefaultColumns(savedProject.id);
-    setCurrentProjectId(null);
     selectProject(savedProject.id);
   }
 
-  async function handleProjectDeleted() {
-    setProjectModalOpen(false);
-    setCurrentProjectId(null);
-    setCurrentProject(null);
-    await loadProjects();
-    await loadPendingCounts();
-    await refreshConflicts();
+  function handleProjectDeletedFromTab(projectId) {
+    closeProjectTab(projectId);
+    loadProjects();
+    refreshCardAggregates();
+    refreshConflicts();
   }
 
   function openGlobalSchedule() {
-    setCurrentProjectId(null);
     setMainView('combinedSchedule');
     setCombinedScope({ type: 'global' });
   }
 
   function openFolderSchedule(folder) {
-    setCurrentProjectId(null);
     setMainView('combinedSchedule');
     setCombinedScope({ type: 'folder', folderId: folder.id, folderName: folder.name });
   }
 
-  async function handleOpenProjectFromCombined(projectId) {
-    await selectProject(projectId);
-    setActiveTab('schedule');
+  function handleOpenProjectFromCombined(projectId) {
+    selectProject(projectId, 'schedule');
   }
 
   function handleSearchNavigate(target) {
@@ -202,10 +243,9 @@ export default function App() {
     if (target.type === 'project') selectProject(target.projectId, target.tab);
   }
 
-  async function handleOpenProjectFromConflicts(projectId) {
+  function handleOpenProjectFromConflicts(projectId) {
     setConflictsModalOpen(false);
-    await selectProject(projectId);
-    setActiveTab('schedule');
+    selectProject(projectId, 'schedule');
   }
 
   if (session === undefined) {
@@ -226,8 +266,9 @@ export default function App() {
         projects={projects}
         loading={projectsLoading}
         pendingCounts={pendingCounts}
+        projectProgress={projectProgress}
         resourceConflictProjectIds={resourceConflictProjectIds}
-        currentProjectId={currentProjectId}
+        currentProjectId={activeProjectId}
         onSelect={selectProject}
         onNewProject={openNewProjectModal}
         onOpenGlobalSchedule={openGlobalSchedule}
@@ -253,66 +294,52 @@ export default function App() {
           <CombinedScheduleView scope={combinedScope} onOpenProject={handleOpenProjectFromCombined} />
         )}
 
-        {mainView === 'project' && !currentProjectId && (
-          <div className="empty-state"><p>Selecione um projeto na lateral ou crie um novo para começar.</p></div>
-        )}
-
-        {mainView === 'project' && currentProjectId && projectLoading && (
-          <div className="empty-state"><Spinner /></div>
-        )}
-
-        {mainView === 'project' && currentProjectId && !projectLoading && currentProject && (
+        {mainView === 'projectTabs' && (
           <>
-            <div className="project-header-block">
-              <div className="project-header">
-                <h1>{currentProject.name}</h1>
-                <button className="secondary" onClick={openEditProjectModal}><FileTextIcon width={14} height={14} /> Resumo</button>
-              </div>
-              <div className="project-header-secondary-row">
-                <button
-                  className="secondary version-badge-btn"
-                  onClick={() => setVersionModalOpen(true)}
-                >
-                  v{currentProject.version_major}.{currentProject.version_minor}.{currentProject.version_patch}
-                </button>
-              </div>
-            </div>
-
-            <div className="tabs">
-              <button className={'tab-btn' + (activeTab === 'activities' ? ' active' : '')} onClick={() => setActiveTab('activities')}>Atividades</button>
-              <button className={'tab-btn' + (activeTab === 'kanban' ? ' active' : '')} onClick={() => setActiveTab('kanban')}>Tarefas</button>
-              <button className={'tab-btn' + (activeTab === 'schedule' ? ' active' : '')} onClick={() => setActiveTab('schedule')}>Cronograma</button>
-              {currentUserRole === 'admin' && (
-                <button className={'tab-btn' + (activeTab === 'history' ? ' active' : '')} onClick={() => setActiveTab('history')}><HistoryIcon width={14} height={14} /> Histórico</button>
-              )}
-            </div>
-
-            <div className={'panel' + (activeTab === 'activities' ? ' active' : '')}>
-              <ActivitiesTab
-                projectId={currentProjectId}
-                projectName={currentProject.name}
-                onActivityConvertedToTask={() => setActiveTab('kanban')}
-                onDataChanged={loadPendingCounts}
-                onTaskCreatedElsewhere={bumpTaskRefresh}
-              />
-            </div>
-            <div className={'panel' + (activeTab === 'kanban' ? ' active' : '')}>
-              <TasksTab
-                projectId={currentProjectId}
-                onDataChanged={loadPendingCounts}
-                refreshTick={taskRefreshTick}
-                onVersionChanged={refreshCurrentProject}
-                onOpenVersionModal={() => setVersionModalOpen(true)}
-              />
-            </div>
-            <div className={'panel' + (activeTab === 'schedule' ? ' active' : '')}>
-              <ScheduleTab projectId={currentProjectId} projectName={currentProject.name} onResourcesChanged={refreshConflicts} />
-            </div>
-            {currentUserRole === 'admin' && (
-              <div className={'panel' + (activeTab === 'history' ? ' active' : '')}>
-                <ProjectHistoryTab projectId={currentProjectId} />
+            {openProjectIds.length > 0 && (
+              <div className="project-tabs-bar">
+                {openProjectIds.map(id => {
+                  const proj = projects.find(p => p.id === id);
+                  return (
+                    <div
+                      key={id}
+                      className={'project-tab-chip' + (id === activeProjectId ? ' active' : '')}
+                      onClick={() => setActiveProjectId(id)}
+                    >
+                      <span className="project-tab-chip-name">{proj?.name || '...'}</span>
+                      <button
+                        type="button"
+                        className="project-tab-chip-close"
+                        onClick={e => closeProjectTab(id, e)}
+                        aria-label={'Fechar aba ' + (proj?.name || '')}
+                      >
+                        <XIcon width={11} height={11} />
+                      </button>
+                    </div>
+                  );
+                })}
               </div>
             )}
+
+            {openProjectIds.length === 0 && (
+              <div className="empty-state"><p>Selecione um projeto na lateral ou crie um novo para começar.</p></div>
+            )}
+
+            {openProjectIds.map(id => (
+              <ProjectView
+                key={id}
+                projectId={id}
+                isActive={id === activeProjectId}
+                currentUserRole={currentUserRole}
+                currentUserId={session.user.id}
+                jumpRequest={jumpRequest}
+                onDataChanged={refreshCardAggregates}
+                onResourcesChanged={refreshConflicts}
+                onProjectSaved={loadProjects}
+                onProjectDeleted={handleProjectDeletedFromTab}
+                globalTaskRefreshTick={globalTaskRefreshTick}
+              />
+            ))}
           </>
         )}
       </main>
@@ -320,20 +347,12 @@ export default function App() {
       {projectModalOpen && (
         <ProjectModal
           mode={projectModalMode}
-          project={projectModalMode === 'edit' ? currentProject : null}
+          project={null}
           initialFolderId={initialFolderId}
           currentUserRole={currentUserRole}
           currentUserId={session.user.id}
           onClose={() => setProjectModalOpen(false)}
           onSaved={handleProjectSaved}
-          onDeleted={handleProjectDeleted}
-        />
-      )}
-
-      {versionModalOpen && currentProjectId && (
-        <ProjectVersionModal
-          projectId={currentProjectId}
-          onClose={() => { setVersionModalOpen(false); refreshCurrentProject(); }}
         />
       )}
 
@@ -347,7 +366,7 @@ export default function App() {
       {trashModalOpen && (
         <TrashModal
           onClose={() => setTrashModalOpen(false)}
-          onRestored={() => { loadPendingCounts(); refreshConflicts(); if (currentProjectId) bumpTaskRefresh(); }}
+          onRestored={() => { refreshCardAggregates(); refreshConflicts(); setGlobalTaskRefreshTick(t => t + 1); }}
         />
       )}
 

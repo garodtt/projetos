@@ -12,7 +12,7 @@ import {
 const COLLAPSED_KEY = 'gp_sidebar_collapsed';
 
 export default function Sidebar({
-  projects, loading, pendingCounts, currentProjectId, onSelect, onNewProject,
+  projects, loading, pendingCounts, projectProgress, currentProjectId, onSelect, onNewProject,
   onOpenGlobalSchedule, onOpenFolderSchedule, isGlobalScheduleActive, activeFolderScheduleId,
   onOpenSearch, onOpenTrash, onOpenArchived, onOpenResources, onOpenConflicts,
   resourceConflictProjectIds, isAdmin, onOpenAdminPanel, canSeeCompletions, onOpenCompletions, userEmail, onLogout, onOpenMyAccount,
@@ -111,6 +111,7 @@ export default function Sidebar({
       projects={projects}
       currentProjectId={currentProjectId}
       pendingCounts={pendingCounts}
+      projectProgress={projectProgress}
       resourceConflictProjectIds={resourceConflictProjectIds}
       activeFolderScheduleId={activeFolderScheduleId}
       onSelect={onSelect}
@@ -219,15 +220,31 @@ export default function Sidebar({
       <div className="sidebar-current-project-box">
         <span className="sidebar-current-project-label">Projeto atual</span>
         {currentProject ? (
-          <button className="sidebar-current-project-name" onClick={() => setPickerOpen(true)}>
-            {currentProject.name}
-            {currentHasConflict && (
-              <span className="conflict-badge" title="Conflito de recurso">
-                <AlertTriangleIcon width={11} height={11} />
-              </span>
-            )}
-            {currentPending > 0 && <span className="pending-badge">{currentPending}</span>}
-          </button>
+          <>
+            <button className="sidebar-current-project-name" onClick={() => setPickerOpen(true)}>
+              {currentProject.name}
+              {currentHasConflict && (
+                <span className="conflict-badge" title="Conflito de recurso">
+                  <AlertTriangleIcon width={11} height={11} />
+                </span>
+              )}
+              {currentPending > 0 && <span className="pending-badge">{currentPending}</span>}
+            </button>
+            {(() => {
+              const progress = projectProgress?.[currentProject.id];
+              if (progress === null || progress === undefined) {
+                return <p className="sidebar-project-progress-empty">Sem itens de checklist ainda pra medir progresso.</p>;
+              }
+              return (
+                <div className="sidebar-project-progress-row" title={progress + '% dos itens de checklist do projeto concluídos'}>
+                  <div className="sidebar-project-progress-bar">
+                    <div className="sidebar-project-progress-fill" style={{ width: progress + '%' }} />
+                  </div>
+                  <span className="sidebar-project-progress-text">{progress}%</span>
+                </div>
+              );
+            })()}
+          </>
         ) : (
           <p className="sidebar-empty">Nenhum projeto selecionado ainda.</p>
         )}

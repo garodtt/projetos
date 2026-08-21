@@ -1,0 +1,137 @@
+import { useState, useEffect, useCallback } from 'react';
+import { supabase } from '../lib/supabaseClient';
+import ProjectModal from './ProjectModal';
+import ProjectVersionModal from './ProjectVersionModal';
+import ProjectHistoryTab from './ProjectHistoryTab';
+import { FileTextIcon, HistoryIcon } from './icons/Icons';
+import ActivitiesTab from './activities/ActivitiesTab';
+import TasksTab from './tasks/TasksTab';
+import ScheduleTab from './schedule/ScheduleTab';
+import Spinner from './Spinner';
+
+// Uma instância disso existe por aba de projeto aberta — cada uma mantém
+// sua própria sub-aba ativa (Atividades/Tarefas/Cronograma), scroll, etc,
+// mesmo enquanto outra aba está sendo exibida (isActive=false só esconde
+// via CSS, não desmonta).
+export default function ProjectView({
+  projectId, isActive, currentUserRole, currentUserId,
+  jumpRequest, onDataChanged, onResourcesChanged,
+  onProjectSaved, onProjectDeleted, globalTaskRefreshTick,
+}) {
+  const [currentProject, setCurrentProject] = useState(null);
+  const [projectLoading, setProjectLoading] = useState(true);
+  const [activeTab, setActiveTab] = useState('activities');
+  const [taskRefreshTick, setTaskRefreshTick] = useState(0);
+  const [versionModalOpen, setVersionModalOpen] = useState(false);
+  const [projectModalOpen, setProjectModalOpen] = useState(false);
+
+  const bumpTaskRefresh = useCallback(() => setTaskRefreshTick(t => t + 1), []);
+
+  const loadProject = useCallback(async () => {
+    setProjectLoading(true);
+    const { data, error } = await supabase.from('projects').select('*').eq('id', projectId).single();
+    if (error) { console.error(error); setProjectLoading(false); return; }
+    setCurrentProject(data);
+    setProjectLoading(false);
+  }, [projectId]);
+
+  useEffect(() => { loadProject(); }, [loadProject]);
+
+  // Pedido de pular pra uma sub-aba especifica (vindo de busca global,
+  // tela de conflitos, etc) — só se aplica se for pra ESTA aba de projeto.
+  useEffect(() => {
+    if (jumpRequest && jumpRequest.projectId === projectId && jumpRequest.tab) {
+      setActiveTab(jumpRequest.tab);
+    }
+  }, [jumpRequest, projectId]);
+
+  async function handleSaved(savedProject) {
+    setProjectModalOpen(false);
+    setCurrentProject(savedProject);
+    onProjectSaved?.();
+  }
+
+  async function handleDeleted() {
+    setProjectModalOpen(false);
+    onProjectDeleted?.(projectId);
+  }
+
+  if (projectLoading) {
+    return <div className={'project-view-panel' + (isActive ? ' active' : '')}><div className="empty-state"><Spinner /></div></div>;
+  }
+
+  if (!currentProject) {
+    return null;
+  }
+
+  return (
+    <div className={'project-view-panel' + (isActive ? ' active' : '')}>
+      <div className="project-header-block">
+        <div className="project-header">
+          <h1>{currentProject.name}</h1>
+          <button className="secondary" onClick={() => setProjectModalOpen(true)}><FileTextIcon width={14} height={14} /> Resumo</button>
+        </div>
+        <div className="project-header-secondary-row">
+          <button className="secondary version-badge-btn" onClick={() => setVersionModalOpen(true)}>
+            v{currentProject.version_major}.{currentProject.version_minor}.{currentProject.version_patch}
+          </button>
+        </div>
+      </div>
+
+      <div className="tabs">
+        <button className={'tab-btn' + (activeTab === 'activities' ? ' active' : '')} onClick={() => setActiveTab('activities')}>Atividades</button>
+        <button className={'tab-btn' + (activeTab === 'kanban' ? ' active' : '')} onClick={() => setActiveTab('kanban')}>Tarefas</button>
+        <button className={'tab-btn' + (activeTab === 'schedule' ? ' active' : '')} onClick={() => setActiveTab('schedule')}>Cronograma</button>
+        {currentUserRole === 'admin' && (
+          <button className={'tab-btn' + (activeTab === 'history' ? ' active' : '')} onClick={() => setActiveTab('history')}><HistoryIcon width={14} height={14} /> Histórico</button>
+        )}
+      </div>
+
+      <div className={'panel' + (activeTab === 'activities' ? ' active' : '')}>
+        <ActivitiesTab
+          projectId={projectId}
+          projectName={currentProject.name}
+          onActivityConvertedToTask={() => setActiveTab('kanban')}
+          onDataChanged={onDataChanged}
+          onTaskCreatedElsewhere={bumpTaskRefresh}
+        />
+      </div>
+      <div className={'panel' + (activeTab === 'kanban' ? ' active' : '')}>
+        <TasksTab
+          projectId={projectId}
+          onDataChanged={onDataChanged}
+          refreshTick={taskRefreshTick + (globalTaskRefreshTick || 0)}
+          onVersionChanged={loadProject}
+          onOpenVersionModal={() => setVersionModalOpen(true)}
+        />
+      </div>
+      <div className={'panel' + (activeTab === 'schedule' ? ' active' : '')}>
+        <ScheduleTab projectId={projectId} projectName={currentProject.name} onResourcesChanged={onResourcesChanged} onDataChanged={onDataChanged} />
+      </div>
+      {currentUserRole === 'admin' && (
+        <div className={'panel' + (activeTab === 'history' ? ' active' : '')}>
+          <ProjectHistoryTab projectId={projectId} />
+        </div>
+      )}
+
+      {projectModalOpen && (
+        <ProjectModal
+          mode="edit"
+          project={currentProject}
+          currentUserRole={currentUserRole}
+          currentUserId={currentUserId}
+          onClose={() => setProjectModalOpen(false)}
+          onSaved={handleSaved}
+          onDeleted={handleDeleted}
+        />
+      )}
+
+      {versionModalOpen && (
+        <ProjectVersionModal
+          projectId={projectId}
+          onClose={() => { setVersionModalOpen(false); loadProject(); }}
+        />
+      )}
+    </div>
+  );
+}

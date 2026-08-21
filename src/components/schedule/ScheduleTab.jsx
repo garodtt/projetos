@@ -16,7 +16,7 @@ import { exportSchedulePdf } from '../../utils/exportPdf';
 
 const TABLE_WIDTH_STORAGE_KEY = 'cronograma_table_width';
 
-export default function ScheduleTab({ projectId, projectName, onResourcesChanged }) {
+export default function ScheduleTab({ projectId, projectName, onResourcesChanged, onDataChanged }) {
   const showToast = useToast();
   const [tasks, setTasks] = useState([]);
   const [dependencies, setDependencies] = useState([]);
@@ -357,6 +357,7 @@ export default function ScheduleTab({ projectId, projectName, onResourcesChanged
   function handleChecklistSaved() {
     setChecklistModalTask(null);
     load();
+    onDataChanged?.();
   }
 
   function handleActualStartChange(task, value) {

@@ -6,6 +6,7 @@ import { isImageFile, fileIcon } from '../../utils/files';
 import { exportMeetingsPdf } from '../../utils/exportPdf';
 import ActivityModal from './ActivityModal';
 import Spinner from '../Spinner';
+import { useToast } from '../Toast';
 
 function renderAttachmentsPreview(attachments) {
   if (!attachments || attachments.length === 0) return null;
@@ -29,6 +30,7 @@ function renderAttachmentsPreview(attachments) {
 }
 
 export default function ActivitiesTab({ projectId, projectName, onActivityConvertedToTask, onDataChanged, onTaskCreatedElsewhere }) {
+  const showToast = useToast();
   const [activities, setActivities] = useState([]);
   const [loading, setLoading] = useState(true);
   const [filter, setFilter] = useState('all');
@@ -42,7 +44,7 @@ export default function ActivitiesTab({ projectId, projectName, onActivityConver
       .eq('project_id', projectId)
       .is('deleted_at', null)
       .order('activity_date', { ascending: false });
-    if (error) { alert('Erro ao carregar atividades: ' + error.message); setLoading(false); return; }
+    if (error) { showToast('Erro ao carregar atividades: ' + error.message, { variant: 'error' }); setLoading(false); return; }
     setActivities(data);
     setLoading(false);
   }, [projectId]);
@@ -70,7 +72,7 @@ export default function ActivitiesTab({ projectId, projectName, onActivityConver
         <div className="filter-chips">
           {['all', 'reuniao', 'melhoria', 'correcao'].map(f => (
             <button key={f} className={'chip' + (filter === f ? ' active' : '')} onClick={() => setFilter(f)}>
-              {f === 'all' ? 'Todos' : f === 'reuniao' ? 'Reuniões' : f === 'melhoria' ? 'Melhorias' : 'Correções'}
+              {f === 'all' ? 'Todos' : f === 'reuniao' ? 'Reuniões' : f === 'melhoria' ? 'Melhorias' : 'Implementações'}
             </button>
           ))}
         </div>

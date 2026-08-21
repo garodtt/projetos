@@ -57,8 +57,8 @@ export default function KanbanBoard({ projectId, onDataChanged, refreshTick, onV
       supabase.from('kanban_columns').select('*').eq('project_id', projectId).is('deleted_at', null).order('position', { ascending: true }),
       supabase.from('versions').select('*, attachments!version_id(*)').eq('project_id', projectId).is('deleted_at', null).order('position', { ascending: true }),
     ]);
-    if (colsRes.error) { alert('Erro ao carregar colunas: ' + colsRes.error.message); setLoading(false); return; }
-    if (versionsRes.error) { alert('Erro ao carregar tarefas: ' + versionsRes.error.message); setLoading(false); return; }
+    if (colsRes.error) { showToast('Erro ao carregar colunas: ' + colsRes.error.message, { variant: 'error' }); setLoading(false); return; }
+    if (versionsRes.error) { showToast('Erro ao carregar tarefas: ' + versionsRes.error.message, { variant: 'error' }); setLoading(false); return; }
     setColumns(colsRes.data);
     setVersions(versionsRes.data);
     setLoading(false);
@@ -91,7 +91,7 @@ export default function KanbanBoard({ projectId, onDataChanged, refreshTick, onV
         setTextPromptConfig(null);
         const position = columns.length ? Math.max(...columns.map(c => c.position)) + 1 : 0;
         const { error } = await supabase.from('kanban_columns').insert({ project_id: projectId, name: value, position });
-        if (error) { alert('Erro ao criar coluna: ' + error.message); return; }
+        if (error) { showToast('Erro ao criar coluna: ' + error.message, { variant: 'error' }); return; }
         showToast('Coluna criada');
         load();
       },
@@ -99,9 +99,9 @@ export default function KanbanBoard({ projectId, onDataChanged, refreshTick, onV
   }
 
   async function deleteColumn(col) {
-    if (versions.some(v => v.column_id === col.id)) { alert('Mova ou exclua os itens dessa coluna antes de excluí-la.'); return; }
+    if (versions.some(v => v.column_id === col.id)) { showToast('Mova ou exclua os itens dessa coluna antes de excluí-la.', { variant: 'error' }); return; }
     const { error } = await supabase.from('kanban_columns').update({ deleted_at: new Date().toISOString() }).eq('id', col.id);
-    if (error) { alert('Erro ao excluir coluna: ' + error.message); return; }
+    if (error) { showToast('Erro ao excluir coluna: ' + error.message, { variant: 'error' }); return; }
     showToast('Coluna excluída', {
       actionLabel: 'Desfazer',
       onAction: async () => {
@@ -121,7 +121,7 @@ export default function KanbanBoard({ projectId, onDataChanged, refreshTick, onV
       supabase.from('kanban_columns').update({ position: other.position }).eq('id', col.id),
       supabase.from('kanban_columns').update({ position: col.position }).eq('id', other.id),
     ]);
-    if (r1.error || r2.error) { alert('Erro ao reordenar colunas: ' + (r1.error || r2.error).message); return; }
+    if (r1.error || r2.error) { showToast('Erro ao reordenar colunas: ' + (r1.error || r2.error).message, { variant: 'error' }); return; }
     load();
   }
 
@@ -174,7 +174,7 @@ export default function KanbanBoard({ projectId, onDataChanged, refreshTick, onV
       supabase.from('versions').update({ position: u.position, column_id: targetColumnId }).eq('id', u.id)
     ));
     const failed = results.find(r => r.error);
-    if (failed) { alert('Erro ao mover item: ' + failed.error.message); return; }
+    if (failed) { showToast('Erro ao mover item: ' + failed.error.message, { variant: 'error' }); return; }
 
     if (previousColumnId !== targetColumnId) {
       const targetColumn = columns.find(c => c.id === targetColumnId);
@@ -310,7 +310,7 @@ export default function KanbanBoard({ projectId, onDataChanged, refreshTick, onV
           nextPosition={modalNextPosition}
           isVersionColumn={modalColumnIsVersionColumn}
           onClose={() => setModalOpen(false)}
-          onSaved={() => { setModalOpen(false); load(); onVersionChanged?.(); }}
+          onSaved={() => { setModalOpen(false); load(); onVersionChanged?.(); onDataChanged?.(); }}
         />
       )}
 

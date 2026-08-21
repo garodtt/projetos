@@ -63,6 +63,11 @@
 .sidebar-current-project-label { display:block; font-size:11px; color:#9ca3af; text-transform:uppercase; letter-spacing:0.03em; margin-bottom:4px; }
 .sidebar-current-project-name { background:none; border:none; cursor:pointer; color:#fff; font-size:14px; font-weight:600; padding:0; display:flex; align-items:center; gap:6px; text-align:left; }
 .sidebar-current-project-name:hover { text-decoration:underline; }
+.sidebar-project-progress-row { display:flex; align-items:center; gap:6px; margin-top:6px; }
+.sidebar-project-progress-bar { flex:1; height:5px; background:#374151; border-radius:999px; overflow:hidden; }
+.sidebar-project-progress-fill { height:100%; background:#22c55e; border-radius:999px; transition:width 0.3s ease; }
+.sidebar-project-progress-text { font-size:11px; color:#9ca3af; min-width:30px; text-align:right; }
+.sidebar-project-progress-empty { font-size:11px; color:#6b7280; margin-top:6px; }
 .content { flex:1; padding:24px; overflow-y:auto; }
 .empty-state { color:#666; text-align:center; margin-top:40px; }
 .project-header { display:flex; justify-content:space-between; align-items:center; gap:12px; margin-bottom:16px; }
@@ -71,6 +76,15 @@
 .tab-btn { padding:10px 16px; border:none; background:none; cursor:pointer; font-size:14px; border-bottom:3px solid transparent; }
 .tab-btn.active { border-bottom-color:#2563eb; font-weight:bold; color:#2563eb; }
 .panel { display:none; }
+.project-view-panel { display:none; }
+.project-view-panel.active { display:block; }
+
+.project-tabs-bar { display:flex; gap:6px; padding:8px 0; overflow-x:auto; border-bottom:1px solid #e5e7eb; margin-bottom:12px; }
+.project-tab-chip { display:flex; align-items:center; gap:6px; padding:6px 8px 6px 12px; border-radius:8px 8px 0 0; background:#f4f5f7; color:#666; cursor:pointer; white-space:nowrap; flex-shrink:0; font-size:13px; }
+.project-tab-chip:hover { background:#e9eaec; }
+.project-tab-chip.active { background:#fff; color:#1f2937; font-weight:600; box-shadow:0 -2px 0 #2563eb inset; }
+.project-tab-chip-close { background:none; border:none; cursor:pointer; color:#999; padding:2px; border-radius:4px; display:flex; }
+.project-tab-chip-close:hover { background:#dbeafe; color:#1f2937; }
 .panel.active { display:block; }
 .card { background:#fff; border-radius:8px; padding:16px; margin-bottom:12px; box-shadow:0 1px 3px rgba(0,0,0,0.1); cursor:pointer; }
 .card small { color:#888; }
@@ -147,7 +161,11 @@ button.small { padding:6px 10px; font-size:13px; }
 .sidebar-empty { color:#9ca3af; font-size:13px; text-align:center; margin-top:12px; }
 
 .toast-stack { position:fixed; bottom:20px; right:20px; display:flex; flex-direction:column; gap:8px; z-index:100; }
-.toast { background:#111827; color:#fff; padding:10px 16px; border-radius:6px; font-size:14px; box-shadow:0 2px 8px rgba(0,0,0,0.2); animation:toast-in 0.2s ease; }
+.toast { display:flex; align-items:center; gap:8px; background:#111827; color:#fff; padding:10px 16px; border-radius:6px; font-size:14px; box-shadow:0 2px 8px rgba(0,0,0,0.2); animation:toast-in 0.2s ease; max-width:420px; }
+.toast-error { background:#7f1d1d; }
+.toast-icon { flex-shrink:0; color:#fca5a5; }
+.toast-dismiss-btn { background:none; border:none; cursor:pointer; color:rgba(255,255,255,0.6); padding:2px; flex-shrink:0; margin-left:auto; display:flex; }
+.toast-dismiss-btn:hover { color:#fff; }
 @keyframes toast-in { from { opacity:0; transform:translateY(8px); } to { opacity:1; transform:translateY(0); } }
 
 .kanban-card.drag-over-before { box-shadow:0 -3px 0 0 #2563eb; }
@@ -159,6 +177,7 @@ button.small { padding:6px 10px; font-size:13px; }
 }
 
 .pending-badge { background:#dc2626; color:#fff; font-size:11px; font-weight:bold; border-radius:10px; padding:2px 7px; flex-shrink:0; }
+.project-picker-item-progress { font-size:11px; color:#9ca3af; flex-shrink:0; min-width:32px; text-align:right; }
 
 .col-count { font-weight:normal; font-size:12px; color:#6b7280; }
 
@@ -444,6 +463,9 @@ button.danger:disabled { opacity: 0.4; cursor: not-allowed; }
 .version-history-list { display: flex; flex-direction: column; gap: 6px; max-height: 220px; overflow-y: auto; }
 .version-history-item { border: 1px solid #e5e7eb; border-radius: 6px; padding: 6px 10px; }
 .version-history-row { display: flex; align-items: center; gap: 8px; cursor: pointer; font-size: 13px; }
+.resource-edit-row { display:flex; align-items:center; gap:8px; }
+.resource-edit-row input { flex:1; }
+.resource-edit-row input:first-child { flex:1.2; }
 .version-history-items-list { margin: 6px 0 0 20px; padding: 0; font-size: 12px; color: #4b5563; }
 
 .project-header-block { margin-bottom: 16px; }

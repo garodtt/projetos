@@ -10,7 +10,7 @@ export const ACTIVITY_LABELS = {
   correcao: { person: 'Quem solicitou', desc: 'Descreva a correção solicitada' },
 };
 
-export const ACTIVITY_TAG_LABEL = { reuniao: 'Reunião', melhoria: 'Melhoria', correcao: 'Correção' };
+export const ACTIVITY_TAG_LABEL = { reuniao: 'Reunião', melhoria: 'Melhoria', correcao: 'Implementação' };
 
 export const COMPLEXITY_OPTIONS = [
   { value: 'minima', label: 'Mínima' },

@@ -2,7 +2,7 @@ import { useState, useMemo } from 'react';
 import { FolderIcon, SearchIcon, PlusIcon, PencilIcon, XIcon, CalendarIcon, AlertTriangleIcon } from './icons/Icons';
 
 export default function ProjectPickerModal({
-  folders, projects, currentProjectId, pendingCounts, resourceConflictProjectIds,
+  folders, projects, currentProjectId, pendingCounts, projectProgress, resourceConflictProjectIds,
   activeFolderScheduleId, onSelect, onClose,
   onNewFolder, onNewProjectInFolder, onRenameFolder, onDeleteFolder, onOpenFolderSchedule,
 }) {
@@ -63,6 +63,7 @@ export default function ProjectPickerModal({
   function renderProjectItem(p) {
     const count = pendingCounts?.[p.id] || 0;
     const hasConflict = resourceConflictProjectIds?.has(p.id);
+    const progress = projectProgress?.[p.id];
     return (
       <button
         key={p.id}
@@ -78,6 +79,11 @@ export default function ProjectPickerModal({
           )}
         </span>
         {count > 0 && <span className="pending-badge">{count}</span>}
+        {progress !== null && progress !== undefined && (
+          <span className="project-picker-item-progress" title={progress + '% dos itens de checklist do projeto concluídos'}>
+            {progress}%
+          </span>
+        )}
       </button>
     );
   }

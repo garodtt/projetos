@@ -38,7 +38,7 @@ export default function ActivityModal({ projectId, activity, onClose, onSaved, o
     const ext = file.name.split('.').pop();
     const path = `activities/${projectId}/${Date.now()}.${ext}`;
     const { error: uploadError } = await supabase.storage.from('attachments').upload(path, file);
-    if (uploadError) { setUploadingAttachment(false); alert('Erro ao enviar arquivo: ' + uploadError.message); return; }
+    if (uploadError) { setUploadingAttachment(false); showToast('Erro ao enviar arquivo: ' + uploadError.message, { variant: 'error' }); return; }
     const { data: urlData } = supabase.storage.from('attachments').getPublicUrl(path);
 
     if (isEditing) {
@@ -46,7 +46,7 @@ export default function ActivityModal({ projectId, activity, onClose, onSaved, o
         .insert({ project_id: projectId, activity_id: activity.id, file_url: urlData.publicUrl, file_name: file.name })
         .select().single();
       setUploadingAttachment(false);
-      if (error) { alert('Erro ao salvar anexo: ' + error.message); return; }
+      if (error) { showToast('Erro ao salvar anexo: ' + error.message, { variant: 'error' }); return; }
       setAttachments(prev => [...prev, data]);
     } else {
       setUploadingAttachment(false);
@@ -61,7 +61,7 @@ export default function ActivityModal({ projectId, activity, onClose, onSaved, o
   async function handleRemoveAttachment(att) {
     if (isEditing) {
       const { error } = await supabase.from('attachments').delete().eq('id', att.id);
-      if (error) { alert('Erro ao remover anexo: ' + error.message); return; }
+      if (error) { showToast('Erro ao remover anexo: ' + error.message, { variant: 'error' }); return; }
     }
     setAttachments(prev => prev.filter(a => a.id !== att.id));
   }
@@ -69,7 +69,7 @@ export default function ActivityModal({ projectId, activity, onClose, onSaved, o
   async function getOrCreateUnassignedColumnId() {
     const { data: existing, error: fetchError } = await supabase
       .from('kanban_columns').select('*').eq('project_id', projectId).is('deleted_at', null);
-    if (fetchError) { alert('Erro ao buscar colunas: ' + fetchError.message); return null; }
+    if (fetchError) { showToast('Erro ao buscar colunas: ' + fetchError.message, { variant: 'error' }); return null; }
 
     const found = existing.find(c => c.name.trim().toLowerCase() === UNASSIGNED_COLUMN_NAME.toLowerCase());
     if (found) return found.id;
@@ -79,7 +79,7 @@ export default function ActivityModal({ projectId, activity, onClose, onSaved, o
       .from('kanban_columns')
       .insert({ project_id: projectId, name: UNASSIGNED_COLUMN_NAME, position: minPos - 1, is_indicator: true })
       .select().single();
-    if (error) { alert('Erro ao criar coluna "Não atribuídos": ' + error.message); return null; }
+    if (error) { showToast('Erro ao criar coluna "Não atribuídos": ' + error.message, { variant: 'error' }); return null; }
     return data.id;
   }
 
@@ -103,12 +103,12 @@ export default function ActivityModal({ projectId, activity, onClose, onSaved, o
       priority: payloadActivity.priority || (payloadActivity.type === 'correcao' ? 'urgente' : 'normal'),
       complexity: payloadActivity.complexity || 'media',
     }).select().single();
-    if (error) { alert('Erro ao criar tarefa a partir da solicitação: ' + error.message); return; }
+    if (error) { showToast('Erro ao criar tarefa a partir da solicitação: ' + error.message, { variant: 'error' }); return; }
 
     if (attachmentsList && attachmentsList.length) {
       const rows = attachmentsList.map(a => ({ project_id: projectId, version_id: newVersion.id, file_url: a.file_url, file_name: a.file_name }));
       const { error: attError } = await supabase.from('attachments').insert(rows);
-      if (attError) alert('Tarefa criada, mas houve um erro ao copiar os anexos: ' + attError.message);
+      if (attError) showToast('Tarefa criada, mas houve um erro ao copiar os anexos: ' + attError.message, { variant: 'error' });
     }
 
     onDataChanged?.();
@@ -124,10 +124,10 @@ export default function ActivityModal({ projectId, activity, onClose, onSaved, o
     const finalTitle = title.trim();
 
     if (!finalPersonName || !desc) {
-      alert(type === 'reuniao' ? 'Adicione ao menos um participante e preencha a descrição.' : 'Preencha o nome e a descrição.');
+      showToast(type === 'reuniao' ? 'Adicione ao menos um participante e preencha a descrição.' : 'Preencha o nome e a descrição.', { variant: 'error' });
       return;
     }
-    if (type !== 'reuniao' && !finalTitle) { alert('Informe um título.'); return; }
+    if (type !== 'reuniao' && !finalTitle) { showToast('Informe um título.', { variant: 'error' }); return; }
 
     const payload = {
       type,
@@ -146,12 +146,12 @@ export default function ActivityModal({ projectId, activity, onClose, onSaved, o
     } else {
       result = await supabase.from('activities').insert({ ...payload, project_id: projectId }).select().single();
     }
-    if (result.error) { alert('Erro ao salvar atividade: ' + result.error.message); return; }
+    if (result.error) { showToast('Erro ao salvar atividade: ' + result.error.message, { variant: 'error' }); return; }
 
     if (!isEditing && attachments.length) {
       const rows = attachments.map(a => ({ project_id: projectId, activity_id: result.data.id, file_url: a.file_url, file_name: a.file_name }));
       const { error: attError } = await supabase.from('attachments').insert(rows);
-      if (attError) alert('Atividade salva, mas houve um erro ao salvar os anexos: ' + attError.message);
+      if (attError) showToast('Atividade salva, mas houve um erro ao salvar os anexos: ' + attError.message, { variant: 'error' });
     }
 
     const shouldGoToTasks = !isEditing && type !== 'reuniao';
@@ -167,7 +167,7 @@ export default function ActivityModal({ projectId, activity, onClose, onSaved, o
   async function handleDelete() {
     if (!isEditing) return;
     const { error } = await supabase.from('activities').update({ deleted_at: new Date().toISOString() }).eq('id', activity.id);
-    if (error) { alert('Erro ao excluir atividade: ' + error.message); return; }
+    if (error) { showToast('Erro ao excluir atividade: ' + error.message, { variant: 'error' }); return; }
     showToast('Atividade excluída', {
       actionLabel: 'Desfazer',
       onAction: async () => {
@@ -190,7 +190,7 @@ export default function ActivityModal({ projectId, activity, onClose, onSaved, o
               className={'type-btn' + (type === t ? ' active' : '')}
               onClick={() => handleTypeChange(t)}
             >
-              {t === 'reuniao' ? 'Reunião' : t === 'melhoria' ? 'Melhoria' : 'Correção'}
+              {ACTIVITY_TAG_LABEL[t]}
             </button>
           ))}
         </div>
