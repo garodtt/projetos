@@ -1,6 +1,7 @@
 import { supabase } from '../lib/supabaseClient';
 import { addDaysToDate, getDayOfWeek } from './schedule';
-import { formatDate } from './format';
+import { formatDate, localDateString } from './format';
+import { showConfirm } from './dialog';
 
 function computeEasterSunday(year) {
   const a = year % 19;
@@ -21,7 +22,7 @@ function computeEasterSunday(year) {
 }
 
 function toDateStr(d) {
-  return d.toISOString().slice(0, 10);
+  return localDateString(d);
 }
 
 export function computeNationalHolidays(year) {
@@ -93,12 +94,13 @@ export function snapToNextBusinessDay(dateStr, calendar) {
 // tarefa e editar uma existente). Centraliza o texto do aviso e a decisão
 // de mover ou não, pra não ter duas versões da mesma pergunta divergindo
 // com o tempo.
-export function resolveBusinessDayChoice(dateStr, calendar) {
-  if (isBusinessDay(dateStr, calendar)) return dateStr;
+export async function resolveBusinessDayChoice(dateStr, calendar) {
+  if (!dateStr || isBusinessDay(dateStr, calendar)) return dateStr;
   const snapped = snapToNextBusinessDay(dateStr, calendar);
-  const proceed = confirm(
+  const proceed = await showConfirm(
     formatDate(dateStr) + ' cai num sábado, domingo ou feriado.\n\n' +
-    'Mover o início para o próximo dia útil (' + formatDate(snapped) + ')?'
+    'Mover o início para o próximo dia útil (' + formatDate(snapped) + ')?',
+    { title: 'Dia não útil', confirmLabel: 'Mover', cancelLabel: 'Manter a data' }
   );
   return proceed ? snapped : dateStr;
 }

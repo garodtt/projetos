@@ -633,3 +633,87 @@ button.danger:disabled { opacity: 0.4; cursor: not-allowed; }
 .dual-list-col select option { padding:4px 6px; }
 .dual-list-buttons { display:flex; flex-direction:column; justify-content:center; gap:8px; flex-shrink:0; }
 .dual-list-buttons button { white-space:nowrap; }
+/* ---------- Horas da equipe / áreas de atuação ---------- */
+.field-hint { font-size:12px; color:#6b7280; margin:-4px 0 10px; }
+.label-hint { font-weight:normal; color:#6b7280; font-size:12px; }
+.inline-checkbox { display:flex; align-items:center; gap:6px; font-weight:normal; margin-top:6px; }
+.inline-checkbox input { width:auto; margin:0; }
+.work-area-select { display:flex; gap:6px; align-items:center; margin-bottom:10px; }
+.work-area-select select, .work-area-select input { flex:1; margin:0; min-width:0; }
+.work-area-select.compact { margin-bottom:0; flex:1; }
+.area-tag { display:inline-block; background:#eef2ff; color:#3730a3; border-radius:10px; padding:1px 8px; font-size:12px; font-weight:500; white-space:nowrap; }
+.resource-chip-area { background:#d1fae5; border-radius:8px; padding:0 6px; }
+.linked-user-tag { background:#f3f4f6; border-radius:8px; padding:1px 6px; color:#374151; }
+.resource-hours-total { font-weight:600; color:#065f46; }
+.resources-list-header { display:flex; align-items:center; justify-content:space-between; gap:10px; flex-wrap:wrap; }
+.resources-area-filter { width:auto; margin:0; }
+.resource-details { padding:8px 12px 12px 28px; }
+.resource-details-title { margin:12px 0 6px; font-size:13px; color:#374151; }
+.resource-details-empty { font-size:13px; color:#6b7280; margin:0; }
+.duration-hm { display:flex; align-items:center; gap:6px; }
+.duration-hm input { width:70px; margin:0; }
+.duration-hm select { width:auto; margin:0; }
+.schedule-done-cell { text-align:center; }
+.schedule-done-cell input { width:auto; margin:0; cursor:pointer; }
+.schedule-hours-input { width:60px; }
+.schedule-row-completed td { background:#f0fdf4; }
+.schedule-row-completed .schedule-name-inner input { text-decoration:line-through; color:#6b7280; }
+.hours-table-wrap { max-height:340px; overflow:auto; border:1px solid #e5e7eb; border-radius:8px; margin-bottom:12px; }
+.hours-table { width:100%; border-collapse:collapse; font-size:13px; }
+.hours-table th { position:sticky; top:0; background:#f9fafb; text-align:left; padding:8px 10px; border-bottom:1px solid #e5e7eb; font-weight:600; }
+.hours-table td { padding:7px 10px; border-bottom:1px solid #f3f4f6; }
+.hours-table .num { text-align:right; white-space:nowrap; }
+.hours-table.compact th, .hours-table.compact td { padding:5px 8px; }
+.team-hours-modal { max-width:980px; }
+.team-hours-filters { display:grid; grid-template-columns:repeat(auto-fill, minmax(140px, 1fr)); gap:10px; }
+.team-hours-filters input, .team-hours-filters select { margin-bottom:0; }
+.team-hours-quick { display:flex; gap:6px; margin:10px 0 14px; }
+.team-hours-stats { display:grid; grid-template-columns:repeat(auto-fill, minmax(120px, 1fr)); gap:10px; margin-bottom:16px; }
+.team-hours-stat { border:1px solid #e5e7eb; border-radius:10px; padding:10px 12px; display:flex; flex-direction:column; gap:2px; }
+.team-hours-stat span { font-size:12px; color:#6b7280; }
+.team-hours-stat strong { font-size:20px; color:#111827; }
+.team-hours-bars { display:flex; flex-direction:column; gap:6px; margin-bottom:16px; }
+.team-hours-bar-row { display:grid; grid-template-columns:120px 1fr 70px; align-items:center; gap:10px; font-size:13px; }
+.team-hours-bar-label { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+.team-hours-bar-track { height:10px; background:#f3f4f6; border-radius:5px; overflow:hidden; }
+.team-hours-bar-fill { height:100%; background:#6366f1; border-radius:5px; }
+.team-hours-bar-value { text-align:right; font-weight:600; }
+.team-hours-table-header { display:flex; align-items:center; justify-content:space-between; gap:10px; flex-wrap:wrap; }
+
+/* ---------- Diálogos próprios (substituem alert/confirm/prompt) ---------- */
+.dialog-overlay { z-index: 2000; }
+.dialog-modal { max-width: 440px; }
+.dialog-message { white-space: pre-line; color:#374151; margin: 0 0 14px; line-height: 1.45; }
+.plain-fieldset { border: none; padding: 0; margin: 0; min-width: 0; }
+.plain-fieldset:disabled { opacity: .65; }
+.field-value { margin: 6px 0 10px; font-size: 14px; color:#374151; }
+.nowrap { white-space: nowrap; }
+.storage-image-loading { display:inline-block; background:#f3f4f6; min-width:40px; min-height:40px; border-radius:6px; }
+
+/* ---------- Horas: status, previsto × realizado, ajustes ---------- */
+.status-tag { display:inline-block; border-radius:10px; padding:1px 8px; font-size:12px; font-weight:500; white-space:nowrap; }
+.status-tag.pendente { background:#fef3c7; color:#92400e; }
+.status-tag.aprovado { background:#d1fae5; color:#065f46; }
+.status-tag.reprovado { background:#fee2e2; color:#991b1b; }
+.team-hours-row-actions { display:flex; align-items:center; justify-content:space-between; gap:10px; margin:6px 0 10px; flex-wrap:wrap; }
+.adjustment-form { border:1px solid #e5e7eb; border-radius:10px; padding:12px; margin-bottom:12px; background:#fafafa; }
+.project-hours-list { display:flex; flex-direction:column; gap:12px; max-height:460px; overflow:auto; }
+.project-hours-item { border:1px solid #e5e7eb; border-radius:10px; padding:10px 12px; }
+.project-hours-name { display:block; margin-bottom:6px; }
+.project-hours-box { border:1px solid #e5e7eb; border-radius:10px; padding:10px 12px; margin:0 0 12px; background:#fafafa; }
+.project-hours-numbers { display:flex; gap:18px; flex-wrap:wrap; margin-bottom:8px; }
+.project-hours-numbers span { display:flex; flex-direction:column; }
+.project-hours-numbers small { color:#6b7280; font-size:11px; }
+.project-hours-numbers strong { font-size:15px; }
+.project-hours-numbers strong.over { color:#b91c1c; }
+.project-hours-numbers strong.warn { color:#b45309; }
+.project-hours-track { position:relative; height:12px; background:#f3f4f6; border-radius:6px; overflow:hidden; }
+.project-hours-planned { position:absolute; inset:0 auto 0 0; background:#c7d2fe; }
+.project-hours-realized { position:absolute; inset:0 auto 0 0; background:#4f46e5; }
+.project-hours-realized.over { background:#dc2626; }
+.project-hours-caption { display:block; margin-top:4px; color:#6b7280; font-size:12px; }
+.area-add-row { align-items:flex-end; }
+.area-add-btn-cell { flex:0 0 auto !important; min-width:0 !important; padding-bottom:10px; }
+.area-rate-input { width:90px; margin:0; text-align:right; }
+.my-hours-details { margin-top:8px; font-size:13px; }
+.my-hours-details summary { cursor:pointer; color:#374151; }

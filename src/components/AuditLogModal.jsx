@@ -1,6 +1,7 @@
 import { useState, useEffect, useCallback } from 'react';
 import { supabase } from '../lib/supabaseClient';
 import Spinner from './Spinner';
+import { showAlert } from '../utils/dialog';
 
 const PAGE_SIZE = 50;
 
@@ -58,7 +59,7 @@ export default function AuditLogModal({ onClose }) {
     let query = supabase.from('audit_log').select('*').order('created_at', { ascending: false }).range(offset, offset + PAGE_SIZE - 1);
     if (tableFilter) query = query.eq('table_name', tableFilter);
     const { data, error } = await query;
-    if (error) { alert('Erro ao carregar histórico: ' + error.message); setLoading(false); setLoadingMore(false); return; }
+    if (error) { showAlert('Erro ao carregar histórico: ' + error.message); setLoading(false); setLoadingMore(false); return; }
     setEntries(prev => (reset ? data : [...prev, ...data]));
     setHasMore((data || []).length === PAGE_SIZE);
     setLoading(false);

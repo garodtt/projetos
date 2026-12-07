@@ -1,18 +1,20 @@
-import { useState, useEffect, useCallback, useMemo, useRef } from 'react';
+import { lazy, useState, useEffect, useCallback, useMemo, useRef } from 'react';
 import { supabase } from '../../lib/supabaseClient';
 import { useToast } from '../Toast';
 import Spinner from '../Spinner';
 import ScheduleTaskTable from './ScheduleTaskTable';
 import GanttChart from './GanttChart';
-import NewScheduleTaskModal from './NewScheduleTaskModal';
-import TaskResourcesModal from './TaskResourcesModal';
-import TaskChecklistModal from './TaskChecklistModal';
-import HolidaySettingsModal from './HolidaySettingsModal';
-import { CalendarIcon, FileTextIcon, BarChartIcon } from '../icons/Icons';
+const NewScheduleTaskModal = lazy(() => import('./NewScheduleTaskModal'));
+const TaskResourcesModal = lazy(() => import('./TaskResourcesModal'));
+const TaskChecklistModal = lazy(() => import('./TaskChecklistModal'));
+const HolidaySettingsModal = lazy(() => import('./HolidaySettingsModal'));
 import { computeDateRange, addDaysToDate, daysBetweenDates, hasCircularDependency, parsePredecessorTokens, formatPredecessorToken } from '../../utils/schedule';
 import { formatDate } from '../../utils/format';
 import { computeEndDateWithCalendar, fetchScheduleCalendar, resolveBusinessDayChoice, snapToNextBusinessDay } from '../../utils/businessDays';
 import { exportSchedulePdf } from '../../utils/exportPdf';
+import { resourceLabel } from '../../utils/resources';
+import { showAlert, showConfirm, showPrompt } from '../../utils/dialog';
+import ModalSuspense from '../ModalSuspense';
 
 const TABLE_WIDTH_STORAGE_KEY = 'cronograma_table_width';
 
@@ -42,26 +44,31 @@ export default function ScheduleTab({ projectId, projectName, onResourcesChanged
   const wrapRef = useRef(null);
 
   const load = useCallback(async () => {
-    const [tasksRes, depsRes, calendarData] = await Promise.all([
+    const [tasksRes, calendarData] = await Promise.all([
       supabase.from('schedule_tasks').select('*').eq('project_id', projectId).is('deleted_at', null).order('position', { ascending: true }),
-      supabase.from('schedule_dependencies').select('*'),
       fetchScheduleCalendar(),
     ]);
-    if (tasksRes.error) { alert('Erro ao carregar cronograma: ' + tasksRes.error.message); setLoading(false); return; }
-    if (depsRes.error) { alert('Erro ao carregar dependências: ' + depsRes.error.message); setLoading(false); return; }
+    if (tasksRes.error) { showAlert('Erro ao carregar cronograma: ' + tasksRes.error.message); setLoading(false); return; }
     setTasks(tasksRes.data);
     setCalendar(calendarData);
     const taskIds = new Set(tasksRes.data.map(t => t.id));
-    setDependencies(depsRes.data.filter(d => taskIds.has(d.task_id) && taskIds.has(d.predecessor_id)));
+    // Só as dependências das tarefas DESTE projeto (antes baixava a tabela inteira).
+    const depsRes = taskIds.size
+      ? await supabase.from('schedule_dependencies')
+        .select('*, schedule_tasks!schedule_dependencies_task_id_fkey!inner(project_id)')
+        .eq('schedule_tasks.project_id', projectId)
+      : { data: [] };
+    if (depsRes.error) { showAlert('Erro ao carregar dependências: ' + depsRes.error.message); setLoading(false); return; }
+    setDependencies((depsRes.data || []).filter(d => taskIds.has(d.task_id) && taskIds.has(d.predecessor_id)));
 
     if (tasksRes.data.length) {
       const { data: resRows, error: resError } = await supabase
-        .from('schedule_task_resources').select('task_id, resources(name)')
+        .from('schedule_task_resources').select('task_id, resources(name, work_areas(name))')
         .in('task_id', tasksRes.data.map(t => t.id));
       if (!resError) {
         const summary = {};
         (resRows || []).forEach(r => {
-          const label = r.resources?.name || '(recurso)';
+          const label = resourceLabel(r.resources);
           summary[r.task_id] = summary[r.task_id] ? summary[r.task_id] + ', ' + label : label;
         });
         setResourceSummaryByTaskId(summary);
@@ -181,7 +188,7 @@ export default function ScheduleTab({ projectId, projectName, onResourcesChanged
       .from('schedule_tasks')
       .update({ ...changes, updated_at: new Date().toISOString() })
       .eq('id', taskId);
-    if (error) { alert('Erro ao salvar: ' + error.message); load(); }
+    if (error) { showAlert('Erro ao salvar: ' + error.message); load(); }
   }
 
   function computeCascadeUpdates(rootTaskId, rootSelfChanges, oldEndDate) {
@@ -286,12 +293,12 @@ export default function ScheduleTab({ projectId, projectName, onResourcesChanged
 
     setTasks(prev => prev.map(t => (updates.has(t.id) ? { ...t, ...updates.get(t.id) } : t)));
 
+    // Uma chamada só: ou todas as datas da cascata mudam, ou nenhuma.
     const entries = Array.from(updates.entries());
-    const results = await Promise.all(entries.map(([id, changes]) =>
-      supabase.from('schedule_tasks').update({ ...changes, updated_at: new Date().toISOString() }).eq('id', id)
-    ));
-    const failed = results.find(r => r.error);
-    if (failed) { alert('Erro ao salvar datas: ' + failed.error.message); load(); return; }
+    const { error } = await supabase.rpc('update_task_dates', {
+      p_updates: entries.map(([id, changes]) => ({ id, ...changes })),
+    });
+    if (error) { showAlert('Erro ao salvar datas: ' + error.message); load(); return; }
 
     if (entries.length > 1) {
       showToast('Datas ajustadas em ' + (entries.length - 1) + ' tarefa(s) dependente(s)');
@@ -321,25 +328,27 @@ export default function ScheduleTab({ projectId, projectName, onResourcesChanged
     commitTaskDatesWithCascade(task.id, { duration_unit: unit, end_date: newEnd }, task.end_date);
   }
 
-  function handleDailyHoursChange(task) {
+  async function handleDailyHoursChange(task) {
     const current = task.daily_hours_override ? String(task.daily_hours_override) : '';
-    const input = prompt(
+    const input = await showPrompt(
       `Quantas horas por dia são dedicadas a "${task.name}"?\n\nDeixe em branco pra usar o padrão do Calendário (${calendar?.settings?.daily_working_hours || 8}h/dia).`,
-      current
+      current,
+      { title: 'Horas por dia', inputType: 'number' }
     );
     if (input === null) return;
     const trimmed = input.trim();
     const value = trimmed === '' ? null : Number(trimmed);
     if (trimmed !== '' && (!Number.isFinite(value) || value <= 0)) {
-      alert('Informe um número maior que zero, ou deixe em branco.');
+      showAlert('Informe um número maior que zero, ou deixe em branco.');
       return;
     }
     const newEnd = computeEndDateWithCalendar(task.start_date, task.duration_value, task.duration_unit, calendar, value);
     commitTaskDatesWithCascade(task.id, { daily_hours_override: value, end_date: newEnd }, task.end_date);
   }
 
-  function handleStartDateChange(task, value) {
-    const finalValue = resolveBusinessDayChoice(value, calendar);
+  async function handleStartDateChange(task, value) {
+    const finalValue = await resolveBusinessDayChoice(value, calendar);
+    if (!finalValue) return;
     const newEnd = computeEndDateWithCalendar(finalValue, task.duration_value, task.duration_unit, calendar, task.daily_hours_override);
     commitTaskDatesWithCascade(task.id, { start_date: finalValue, end_date: newEnd }, task.end_date);
   }
@@ -347,6 +356,35 @@ export default function ScheduleTab({ projectId, projectName, onResourcesChanged
   function handleColorChange(task, color) {
     updateLocalTask(task.id, { color });
     persistTask(task.id, { color });
+  }
+
+  function handleEstimatedHoursChange(task, value) {
+    updateLocalTask(task.id, { estimated_hours: value });
+  }
+  function handleEstimatedHoursBlur(task) {
+    const value = Number(task.estimated_hours);
+    if (!Number.isFinite(value) || value < 0) {
+      showAlert('Informe um número de horas maior ou igual a zero.');
+      load();
+      return;
+    }
+    persistTask(task.id, { estimated_hours: value });
+  }
+
+  // Concluir = lança as horas da tarefa pra cada recurso alocado (feito
+  // por gatilho no banco, em time_entries). Reabrir remove esses lançamentos.
+  async function handleToggleCompleted(task) {
+    const completing = !task.completed_at;
+    if (completing && !(Number(task.estimated_hours) > 0)) {
+      const proceed = await showConfirm(`"${task.name}" está com 0 horas — ninguém vai receber horas por ela. Concluir mesmo assim?`, { confirmLabel: 'Concluir' });
+      if (!proceed) return;
+    }
+    if (!completing && !(await showConfirm(`Reabrir "${task.name}"? As horas lançadas por ela serão removidas até ela ser concluída de novo (lançamentos de meses já fechados não mudam).`, { confirmLabel: 'Reabrir' }))) return;
+    const completed_at = completing ? new Date().toISOString() : null;
+    updateLocalTask(task.id, { completed_at });
+    await persistTask(task.id, { completed_at });
+    showToast(completing ? 'Tarefa concluída — horas lançadas para os recursos' : 'Tarefa reaberta');
+    onResourcesChanged?.();
   }
 
   function handleAssigneeChange(task, assigneeId) {
@@ -358,12 +396,14 @@ export default function ScheduleTab({ projectId, projectName, onResourcesChanged
     setChecklistModalTask(null);
     load();
     onDataChanged?.();
+    // checklist em 100% conclui a tarefa sozinha (gatilho no banco)
+    onResourcesChanged?.();
   }
 
   function handleActualStartChange(task, value) {
     const newValue = value || null;
     if (newValue && task.actual_end_date && newValue > task.actual_end_date) {
-      alert('A data real de início (' + formatDate(newValue) + ') não pode ser depois da data real de término já registrada (' + formatDate(task.actual_end_date) + ').');
+      showAlert('A data real de início (' + formatDate(newValue) + ') não pode ser depois da data real de término já registrada (' + formatDate(task.actual_end_date) + ').');
       return;
     }
     updateLocalTask(task.id, { actual_start_date: newValue });
@@ -372,7 +412,7 @@ export default function ScheduleTab({ projectId, projectName, onResourcesChanged
   function handleActualEndChange(task, value) {
     const newValue = value || null;
     if (newValue && task.actual_start_date && newValue < task.actual_start_date) {
-      alert('A data real de término (' + formatDate(newValue) + ') não pode ser antes da data real de início já registrada (' + formatDate(task.actual_start_date) + ').');
+      showAlert('A data real de término (' + formatDate(newValue) + ') não pode ser antes da data real de início já registrada (' + formatDate(task.actual_start_date) + ').');
       return;
     }
     updateLocalTask(task.id, { actual_end_date: newValue });
@@ -398,13 +438,13 @@ export default function ScheduleTab({ projectId, projectName, onResourcesChanged
       supabase.from('schedule_tasks').update({ position: other.position }).eq('id', task.id),
       supabase.from('schedule_tasks').update({ position: task.position }).eq('id', other.id),
     ]);
-    if (r1.error || r2.error) { alert('Erro ao reordenar: ' + (r1.error || r2.error).message); return; }
+    if (r1.error || r2.error) { showAlert('Erro ao reordenar: ' + (r1.error || r2.error).message); return; }
     load();
   }
 
   async function deleteTask(task) {
     const { error } = await supabase.from('schedule_tasks').update({ deleted_at: new Date().toISOString() }).eq('id', task.id);
-    if (error) { alert('Erro ao excluir: ' + error.message); return; }
+    if (error) { showAlert('Erro ao excluir: ' + error.message); return; }
     showToast('Tarefa excluída', {
       actionLabel: 'Desfazer',
       onAction: async () => {
@@ -431,14 +471,14 @@ export default function ScheduleTab({ projectId, projectName, onResourcesChanged
       else invalid.push(String(displayNumber));
     });
     if (invalid.length) {
-      alert('Predecessora(s) inválida(s): ' + invalid.join(', ') + '. Use o ID mostrado na primeira coluna, com atraso opcional (ex: 3+2 ou 3-1).');
+      showAlert('Predecessora(s) inválida(s): ' + invalid.join(', ') + '. Use o ID mostrado na primeira coluna, com atraso opcional (ex: 3+2 ou 3-1).');
     }
 
     const validIds = validEntries.map(e => e.id);
 
     // Item 3 (5 tópicos anteriores) — não deixa criar dependência circular.
     if (hasCircularDependency(task.id, validIds, dependencies)) {
-      alert('Essa combinação criaria uma dependência circular (uma tarefa não pode depender, direta ou indiretamente, dela mesma). Nenhuma predecessora foi salva — ajuste os números e tente de novo.');
+      showAlert('Essa combinação criaria uma dependência circular (uma tarefa não pode depender, direta ou indiretamente, dela mesma). Nenhuma predecessora foi salva — ajuste os números e tente de novo.');
       setPredecessorDrafts(prev => {
         const next = { ...prev };
         delete next[task.id];
@@ -457,9 +497,10 @@ export default function ScheduleTab({ projectId, projectName, onResourcesChanged
 
     if (violating.length) {
       const latestRequired = violating.reduce((max, v) => (v.requiredStart > max ? v.requiredStart : max), violating[0].requiredStart);
-      const proceed = confirm(
+      const proceed = await showConfirm(
         `"${task.name}" começa em ${formatDate(task.start_date)}, antes do que ${violating.length > 1 ? 'exigem as predecessoras' : 'exige a predecessora'} que você está vinculando, considerando o atraso configurado (a mais tardia exige início em ${formatDate(latestRequired)}).\n\n` +
-        `Mover o início de "${task.name}" para ${formatDate(latestRequired)}?`
+        `Mover o início de "${task.name}" para ${formatDate(latestRequired)}?`,
+        { title: 'Predecessora', confirmLabel: 'Mover', cancelLabel: 'Manter a data' }
       );
       if (proceed) {
         const newEnd = computeEndDateWithCalendar(latestRequired, task.duration_value, task.duration_unit, calendar, task.daily_hours_override);
@@ -467,12 +508,11 @@ export default function ScheduleTab({ projectId, projectName, onResourcesChanged
       }
     }
 
-    await supabase.from('schedule_dependencies').delete().eq('task_id', task.id);
-    if (validEntries.length) {
-      const rows = validEntries.map(e => ({ task_id: task.id, predecessor_id: e.id, lag_days: e.lag }));
-      const { error } = await supabase.from('schedule_dependencies').insert(rows);
-      if (error) alert('Erro ao salvar predecessoras: ' + error.message);
-    }
+    const { error: depError } = await supabase.rpc('set_task_dependencies', {
+      p_task_id: task.id,
+      p_deps: validEntries.map(e => ({ predecessor_id: e.id, lag_days: e.lag })),
+    });
+    if (depError) showAlert('Erro ao salvar predecessoras: ' + depError.message);
     setPredecessorDrafts(prev => {
       const next = { ...prev };
       delete next[task.id];
@@ -561,6 +601,9 @@ export default function ScheduleTab({ projectId, projectName, onResourcesChanged
               onColorChange={handleColorChange}
               onEditChecklist={setChecklistModalTask}
               onAssigneeChange={handleAssigneeChange}
+              onEstimatedHoursChange={handleEstimatedHoursChange}
+              onEstimatedHoursBlur={handleEstimatedHoursBlur}
+              onToggleCompleted={handleToggleCompleted}
               userOptions={userOptions}
               onEditResources={setResourcesModalTask}
               onActualStartChange={handleActualStartChange}
@@ -596,36 +639,36 @@ export default function ScheduleTab({ projectId, projectName, onResourcesChanged
       )}
 
       {newTaskModalOpen && (
-        <NewScheduleTaskModal
+        <ModalSuspense><NewScheduleTaskModal
           projectId={projectId}
           nextPosition={tasks.length ? Math.max(...tasks.map(t => t.position)) + 1 : 0}
           calendar={calendar}
           onClose={() => setNewTaskModalOpen(false)}
           onCreated={handleTaskCreated}
-        />
+        /></ModalSuspense>
       )}
 
       {resourcesModalTask && (
-        <TaskResourcesModal
+        <ModalSuspense><TaskResourcesModal
           task={resourcesModalTask}
           onClose={() => setResourcesModalTask(null)}
           onSaved={handleResourcesSaved}
-        />
+        /></ModalSuspense>
       )}
 
       {checklistModalTask && (
-        <TaskChecklistModal
+        <ModalSuspense><TaskChecklistModal
           task={checklistModalTask}
           onClose={() => setChecklistModalTask(null)}
           onSaved={handleChecklistSaved}
-        />
+        /></ModalSuspense>
       )}
 
       {calendarModalOpen && (
-        <HolidaySettingsModal
+        <ModalSuspense><HolidaySettingsModal
           onClose={() => setCalendarModalOpen(false)}
           onSaved={() => { refreshCalendar(); load(); }}
-        />
+        /></ModalSuspense>
       )}
     </div>
   );

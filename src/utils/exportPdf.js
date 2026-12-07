@@ -1,16 +1,22 @@
-import { jsPDF } from 'jspdf';
-import { formatDate } from './format';
+// jsPDF é pesado (~350 KB): só é baixado quando alguém exporta um PDF.
+async function loadJsPDF() {
+  const mod = await import('jspdf');
+  return mod.jsPDF;
+}
+import { formatDate, todayLocal } from './format';
 import { daysBetweenDates, addDaysToDate, getDayOfWeek, shortDayLabel, fullMonthYearLabel } from './schedule';
+import { showAlert } from './dialog';
 
-export function exportMeetingsPdf(projectName, activities) {
+export async function exportMeetingsPdf(projectName, activities) {
   const meetings = (activities || []).filter(a => a.type === 'reuniao');
   if (!meetings.length) {
-    alert('Nenhuma reunião registrada ainda.');
+    showAlert('Nenhuma reunião registrada ainda.');
     return;
   }
 
   const sorted = [...meetings].sort((a, b) => new Date(a.activity_date) - new Date(b.activity_date));
 
+  const jsPDF = await loadJsPDF();
   const doc = new jsPDF({ unit: 'mm', format: 'a4' });
   const marginLeft = 15;
   const marginRight = 15;
@@ -33,7 +39,8 @@ export function exportMeetingsPdf(projectName, activities) {
   y += 10;
 
   sorted.forEach(m => {
-    const header = `${formatDate(m.activity_date)}  —  ${m.person_name}`;
+    const duration = m.duration_hours ? `  (${String(Number(m.duration_hours)).replace('.', ',')}h)` : '';
+    const header = `${formatDate(m.activity_date)}${duration}  —  ${m.person_name}`;
     const descLines = doc.splitTextToSize(m.description || '(sem descrição)', usableWidth);
     const blockHeight = 7 + descLines.length * 5 + 8;
 
@@ -67,10 +74,10 @@ export function exportMeetingsPdf(projectName, activities) {
 // captura de tela), pra ficar nítido em qualquer zoom/impressão. A
 // matemática de posição é a mesma já usada no gráfico em tela
 // (GanttChart.jsx) — dia de início/término vira posição X.
-export function exportSchedulePdf(projectName, tasks, displayNumberByTaskId) {
+export async function exportSchedulePdf(projectName, tasks, displayNumberByTaskId) {
   const visible = (tasks || []).filter(t => !t.deleted_at);
   if (!visible.length) {
-    alert('Não há tarefas no cronograma para exportar.');
+    showAlert('Não há tarefas no cronograma para exportar.');
     return;
   }
 
@@ -78,6 +85,7 @@ export function exportSchedulePdf(projectName, tasks, displayNumberByTaskId) {
   const rangeEndRaw = visible.reduce((max, t) => (t.end_date > max ? t.end_date : max), visible[0].end_date);
   const totalDays = Math.max(daysBetweenDates(rangeStart, rangeEndRaw), 1);
 
+  const jsPDF = await loadJsPDF();
   const doc = new jsPDF({ unit: 'mm', format: 'a4', orientation: 'landscape' });
   const marginLeft = 10;
   const marginRight = 10;
@@ -95,7 +103,7 @@ export function exportSchedulePdf(projectName, tasks, displayNumberByTaskId) {
   const daysPerPage = Math.max(Math.floor(timelineWidth / dayWidth), 5);
   const rowsPerPage = Math.max(Math.floor((pageHeight - marginTop - titleBlockHeight - headerHeight - 8) / rowHeight), 3);
 
-  const todayStr = new Date().toISOString().slice(0, 10);
+  const todayStr = todayLocal();
 
   function isWeekendDay(dateStr) {
     const dow = getDayOfWeek(dateStr);
@@ -122,7 +130,7 @@ export function exportSchedulePdf(projectName, tasks, displayNumberByTaskId) {
     return marginTop + titleBlockHeight;
   }
 
-  function drawTimelineHeader(top, windowDays, windowStartIdx) {
+  function drawTimelineHeader(top, windowDays) {
     const timelineX = marginLeft + labelColWidth;
 
     // Faixa de fundo cinza nos fins de semana, e a linha divisória de mês.

@@ -1,7 +1,9 @@
+import { localDateString, todayLocal } from './format';
+
 export function addDaysToDate(dateStr, days) {
   const d = new Date(dateStr + 'T00:00:00');
   d.setDate(d.getDate() + Math.round(days));
-  return d.toISOString().slice(0, 10);
+  return localDateString(d);
 }
 
 export function daysBetweenDates(a, b) {
@@ -45,7 +47,7 @@ export function computeEndDate(startDate, durationValue, durationUnit) {
 
 export function computeDateRange(tasks) {
   if (!tasks.length) {
-    const today = new Date().toISOString().slice(0, 10);
+    const today = todayLocal();
     return { rangeStart: addDaysToDate(today, -2), totalDays: 20 };
   }
   const minStart = tasks.map(t => t.start_date).reduce((a, b) => (a < b ? a : b));

@@ -1,5 +1,6 @@
 import { supabase } from '../lib/supabaseClient';
 import { useToast } from './Toast';
+import { showAlert } from '../utils/dialog';
 
 export default function ArchivedProjectsModal({ projects, onClose, onUnarchived }) {
   const showToast = useToast();
@@ -7,7 +8,7 @@ export default function ArchivedProjectsModal({ projects, onClose, onUnarchived 
 
   async function unarchive(project) {
     const { error } = await supabase.from('projects').update({ is_archived: false }).eq('id', project.id);
-    if (error) { alert('Erro ao desarquivar: ' + error.message); return; }
+    if (error) { showAlert('Erro ao desarquivar: ' + error.message); return; }
     showToast('Projeto desarquivado');
     onUnarchived();
   }

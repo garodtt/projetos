@@ -3,10 +3,12 @@ import { supabase } from '../../lib/supabaseClient';
 import { useToast } from '../Toast';
 import AttachmentsField from '../AttachmentsField';
 import { COMPLEXITY_OPTIONS } from '../../constants';
-import { registerVersionColumnArrival } from '../../utils/versioning';
+import { uploadProjectFile } from '../../utils/storage';
 import { useModalShortcuts } from '../../hooks/useModalShortcuts';
+import { todayLocal } from '../../utils/format';
+import { showAlert } from '../../utils/dialog';
 
-export default function VersionModal({ projectId, columnId, version, nextPosition, isVersionColumn, onClose, onSaved }) {
+export default function VersionModal({ projectId, columnId, version, nextPosition, onClose, onSaved }) {
   const showToast = useToast();
   const isEditing = Boolean(version);
   const [title, setTitle] = useState(version?.title || '');
@@ -59,18 +61,18 @@ export default function VersionModal({ projectId, columnId, version, nextPositio
 
   async function handleAddAttachment(file) {
     setUploadingAttachment(true);
-    const ext = file.name.split('.').pop();
-    const path = `tasks/${projectId}/${Date.now()}.${ext}`;
-    const { error: uploadError } = await supabase.storage.from('attachments').upload(path, file);
-    if (uploadError) { setUploadingAttachment(false); alert('Erro ao enviar arquivo: ' + uploadError.message); return; }
-    const { data: urlData } = supabase.storage.from('attachments').getPublicUrl(path);
+    let urlData;
+    try {
+      const uploaded = await uploadProjectFile('tasks', projectId, file);
+      urlData = { publicUrl: uploaded.file_url };
+    } catch (uploadError) { setUploadingAttachment(false); showAlert('Erro ao enviar arquivo: ' + uploadError.message); return; }
 
     if (isEditing) {
       const { data, error } = await supabase.from('attachments')
         .insert({ project_id: projectId, version_id: version.id, file_url: urlData.publicUrl, file_name: file.name })
         .select().single();
       setUploadingAttachment(false);
-      if (error) { alert('Erro ao salvar anexo: ' + error.message); return; }
+      if (error) { showAlert('Erro ao salvar anexo: ' + error.message); return; }
       setAttachments(prev => [...prev, data]);
     } else {
       setUploadingAttachment(false);
@@ -85,7 +87,7 @@ export default function VersionModal({ projectId, columnId, version, nextPositio
   async function handleRemoveAttachment(att) {
     if (isEditing) {
       const { error } = await supabase.from('attachments').delete().eq('id', att.id);
-      if (error) { alert('Erro ao remover anexo: ' + error.message); return; }
+      if (error) { showAlert('Erro ao remover anexo: ' + error.message); return; }
     }
     setAttachments(prev => prev.filter(a => a.id !== att.id));
   }
@@ -94,9 +96,9 @@ export default function VersionModal({ projectId, columnId, version, nextPositio
     const finalTitle = title.trim();
     const requester_name = requester.trim();
     const selectedUser = userOptions.find(u => u.id === assigneeId);
-    const change_date = date || new Date().toISOString().slice(0, 10);
+    const change_date = date || todayLocal();
     const desc = description.trim();
-    if (!finalTitle || !requester_name) { alert('Preencha o título e quem solicitou.'); return; }
+    if (!finalTitle || !requester_name) { showAlert('Preencha o título e quem solicitou.'); return; }
 
     const payload = {
       title: finalTitle,
@@ -111,23 +113,18 @@ export default function VersionModal({ projectId, columnId, version, nextPositio
       checklist,
       progress_percent: checklist.length ? Math.round(100 * checklist.filter(i => i.done).length / checklist.length) : 0,
     };
+    // Card novo + anexos numa chamada só (create_kanban_card). Se ele
+    // nascer na coluna de versão, o banco já conta pro versionamento.
     let result;
     if (isEditing) {
       result = await supabase.from('versions').update(payload).eq('id', version.id);
     } else {
-      result = await supabase.from('versions').insert({ ...payload, project_id: projectId, column_id: columnId, position: nextPosition ?? 0 }).select().single();
+      result = await supabase.rpc('create_kanban_card', {
+        p_data: { ...payload, project_id: projectId, column_id: columnId, position: nextPosition ?? 0 },
+        p_attachments: attachments.map(a => ({ file_url: a.file_url, file_name: a.file_name })),
+      });
     }
-    if (result.error) { alert('Erro ao salvar item: ' + result.error.message); return; }
-
-    if (!isEditing && attachments.length) {
-      const rows = attachments.map(a => ({ project_id: projectId, version_id: result.data.id, file_url: a.file_url, file_name: a.file_name }));
-      const { error: attError } = await supabase.from('attachments').insert(rows);
-      if (attError) alert('Item salvo, mas houve um erro ao salvar os anexos: ' + attError.message);
-    }
-
-    if (!isEditing && isVersionColumn && result.data) {
-      await registerVersionColumnArrival(projectId, complexity, result.data.id, result.data.title);
-    }
+    if (result.error) { showAlert('Erro ao salvar item: ' + result.error.message); return; }
 
     showToast(isEditing ? 'Item atualizado' : 'Item criado');
     onSaved();
@@ -136,7 +133,7 @@ export default function VersionModal({ projectId, columnId, version, nextPositio
   async function handleDelete() {
     if (!isEditing) return;
     const { error } = await supabase.from('versions').update({ deleted_at: new Date().toISOString() }).eq('id', version.id);
-    if (error) { alert('Erro ao excluir item: ' + error.message); return; }
+    if (error) { showAlert('Erro ao excluir item: ' + error.message); return; }
     showToast('Item excluído', {
       actionLabel: 'Desfazer',
       onAction: async () => {

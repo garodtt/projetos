@@ -2,6 +2,10 @@ import { useState, useEffect } from 'react';
 import { supabase } from '../lib/supabaseClient';
 import { useToast } from './Toast';
 import { useModalShortcuts } from '../hooks/useModalShortcuts';
+import { showAlert } from '../utils/dialog';
+import ProjectHoursBar from './ProjectHoursBar';
+import ResourcePicker, { assignmentFromResource } from './ResourcePicker';
+import { useCurrentUser } from '../lib/currentUser';
 
 export default function ProjectModal({ mode, project, initialFolderId, currentUserRole, currentUserId, onClose, onSaved, onDeleted }) {
   const showToast = useToast();
@@ -15,7 +19,26 @@ export default function ProjectModal({ mode, project, initialFolderId, currentUs
     folder_id: project?.folder_id || initialFolderId || '',
     area_id: project?.area_id || '',
     is_archived: project?.is_archived || false,
+    budget_hours: project?.budget_hours ?? '',
   });
+  const { isManager } = useCurrentUser();
+  const [team, setTeam] = useState([]);
+  const [teamLoaded, setTeamLoaded] = useState(false);
+  const [hoursSummary, setHoursSummary] = useState(null);
+
+  // Equipe fixa e previsto × realizado (só no Resumo de um projeto existente).
+  useEffect(() => {
+    if (mode !== 'edit' || !project) return;
+    supabase.from('project_members').select('resource_id, resources(id, name, work_areas(name))').eq('project_id', project.id)
+      .then(({ data }) => {
+        setTeam((data || []).filter(m => m.resources).map(m => assignmentFromResource(m.resources))
+          .sort((a, b) => a.resource_name.localeCompare(b.resource_name)));
+        setTeamLoaded(true);
+      });
+    supabase.rpc('project_hours_summary').then(({ data }) => {
+      setHoursSummary((data || []).find(r => r.project_id === project.id) || null);
+    });
+  }, [mode, project]);
   const [confirmingDelete, setConfirmingDelete] = useState(false);
   const [confirmText, setConfirmText] = useState('');
   const [deleting, setDeleting] = useState(false);
@@ -81,9 +104,13 @@ export default function ProjectModal({ mode, project, initialFolderId, currentUs
       folder_id: form.folder_id || null,
       area_id: form.area_id || null,
       is_archived: form.is_archived,
+      budget_hours: form.budget_hours === '' || form.budget_hours === null ? null : Number(form.budget_hours),
     };
-    if (!payload.name) { alert('Informe o nome do projeto'); return; }
-    if (!payload.area_id) { alert('Escolha uma área — sem área, o projeto fica visível só pra administradores.'); return; }
+    if (payload.budget_hours !== null && (!Number.isFinite(payload.budget_hours) || payload.budget_hours < 0)) {
+      showAlert('Orçamento de horas inválido.'); return;
+    }
+    if (!payload.name) { showAlert('Informe o nome do projeto'); return; }
+    if (!payload.area_id) { showAlert('Escolha uma área — sem área, o projeto fica visível só pra administradores.'); return; }
 
     let result;
     if (mode === 'edit') {
@@ -92,7 +119,14 @@ export default function ProjectModal({ mode, project, initialFolderId, currentUs
     } else {
       result = await supabase.from('projects').insert(payload).select().single();
     }
-    if (result.error) { alert('Erro ao salvar projeto: ' + result.error.message); return; }
+    if (result.error) { showAlert('Erro ao salvar projeto: ' + result.error.message); return; }
+    if (mode === 'edit' && isManager && teamLoaded) {
+      const { error: teamError } = await supabase.rpc('set_project_members', {
+        p_project_id: project.id,
+        p_resource_ids: team.map(t => t.resource_id),
+      });
+      if (teamError) showAlert('Projeto salvo, mas houve um erro ao salvar a equipe: ' + teamError.message);
+    }
     showToast(mode === 'edit' ? 'Projeto atualizado' : 'Projeto criado');
     onSaved(result.data, mode !== 'edit');
   }
@@ -102,7 +136,7 @@ export default function ProjectModal({ mode, project, initialFolderId, currentUs
     setDeleting(true);
     const { error } = await supabase.from('projects').delete().eq('id', project.id);
     setDeleting(false);
-    if (error) { alert('Erro ao excluir projeto: ' + error.message); return; }
+    if (error) { showAlert('Erro ao excluir projeto: ' + error.message); return; }
     showToast('Projeto excluído');
     onDeleted();
   }
@@ -138,6 +172,33 @@ export default function ProjectModal({ mode, project, initialFolderId, currentUs
             Você ainda não tem nenhuma área atribuída — peça pra um administrador te atribuir uma em ⚙️ Administração antes de criar um projeto.
           </p>
         )}
+        <label>Orçamento de horas (opcional)</label>
+        <input
+          type="number" min="0" step="1"
+          value={form.budget_hours}
+          onChange={e => update('budget_hours', e.target.value)}
+          placeholder="Ex: 400 — usado no previsto × realizado"
+        />
+
+        {mode === 'edit' && hoursSummary && (
+          <div className="project-hours-box">
+            <ProjectHoursBar summary={{ ...hoursSummary, budget_hours: form.budget_hours === '' ? null : Number(form.budget_hours) }} showCost={isManager} />
+          </div>
+        )}
+
+        {mode === 'edit' && (
+          <>
+            <label>Equipe do projeto <small className="label-hint">(aparece primeiro nos seletores de tarefas e reuniões)</small></label>
+            {!teamLoaded ? <p className="field-hint">Carregando...</p> : isManager ? (
+              <ResourcePicker assignments={team} onChange={setTeam} minRequired={0} />
+            ) : (
+              <p className="field-hint">
+                {team.length ? team.map(t => t.resource_name + (t.area_name ? ' (' + t.area_name + ')' : '')).join(', ') : 'Sem equipe fixa — todas as pessoas aparecem nos seletores.'}
+              </p>
+            )}
+          </>
+        )}
+
         <label>Descrição</label>
         <textarea rows={2} value={form.description} onChange={e => update('description', e.target.value)} />
         <label>Objetivos</label>

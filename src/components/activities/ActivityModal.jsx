@@ -1,23 +1,39 @@
-import { useState } from 'react';
+import { useState, useEffect } from 'react';
 import { supabase } from '../../lib/supabaseClient';
-import { ACTIVITY_LABELS, ACTIVITY_TAG_LABEL, UNASSIGNED_COLUMN_NAME, COMPLEXITY_OPTIONS } from '../../constants';
+import { ACTIVITY_LABELS, ACTIVITY_TAG_LABEL, COMPLEXITY_OPTIONS } from '../../constants';
 import { useToast } from '../Toast';
 import AttachmentsField from '../AttachmentsField';
 import ParticipantsField from '../ParticipantsField';
+import ResourcePicker, { assignmentFromResource } from '../ResourcePicker';
+import { formatHours } from '../../utils/resources';
+import { todayLocal } from '../../utils/format';
+import { uploadProjectFile } from '../../utils/storage';
 
 function parseParticipants(personName) {
   if (!personName) return [];
   return personName.split(',').map(p => p.trim()).filter(Boolean);
 }
 
-export default function ActivityModal({ projectId, activity, onClose, onSaved, onDataChanged, onTaskCreatedElsewhere }) {
+function splitDuration(hours) {
+  const total = Math.round((Number(hours) || 0) * 60);
+  return { h: total ? String(Math.floor(total / 60)) : '', m: total ? String(total % 60) : '' };
+}
+
+export default function ActivityModal({ projectId, activity, currentUserId, onClose, onSaved, onDataChanged, onTaskCreatedElsewhere }) {
   const showToast = useToast();
   const isEditing = Boolean(activity);
   const [type, setType] = useState(activity?.type || 'reuniao');
   const [personName, setPersonName] = useState(activity?.type && activity.type !== 'reuniao' ? (activity.person_name || '') : '');
+  // Reunião tem dois tipos de participante: pessoas da empresa (recursos —
+  // recebem a duração da reunião como horas no projeto) e externos
+  // (cliente, fornecedor — só ficam registrados pelo nome).
   const [participants, setParticipants] = useState(() =>
     !activity || activity.type === 'reuniao' ? parseParticipants(activity?.person_name) : []
   );
+  const [internalParticipants, setInternalParticipants] = useState([]);
+  const [participantsLoading, setParticipantsLoading] = useState(true);
+  const [durationH, setDurationH] = useState(() => splitDuration(activity?.duration_hours).h);
+  const [durationM, setDurationM] = useState(() => splitDuration(activity?.duration_hours).m);
   const [date, setDate] = useState(activity?.activity_date || '');
   const [description, setDescription] = useState(activity?.description || '');
   const [status, setStatus] = useState(activity?.status || 'pendente');
@@ -27,6 +43,34 @@ export default function ActivityModal({ projectId, activity, onClose, onSaved, o
   const [attachments, setAttachments] = useState(activity?.attachments || []);
   const [uploadingAttachment, setUploadingAttachment] = useState(false);
 
+  // Editando: carrega os participantes internos e tira os nomes deles da
+  // lista de externos (person_name guarda todos juntos, pra exibição/PDF).
+  // Nova reunião: já entra com o recurso de quem está logado, se houver.
+  useEffect(() => {
+    let cancelled = false;
+    async function loadParticipants() {
+      if (isEditing && activity.type === 'reuniao') {
+        const { data } = await supabase
+          .from('activity_participants').select('resource_id, resources(id, name, work_areas(name))').eq('activity_id', activity.id);
+        if (cancelled) return;
+        const internal = (data || []).filter(p => p.resources).map(p => assignmentFromResource(p.resources));
+        const internalNames = new Set(internal.map(p => p.resource_name.toLowerCase()));
+        setInternalParticipants(internal);
+        setParticipants(prev => prev.filter(name => !internalNames.has(name.toLowerCase())));
+      } else if (!isEditing && currentUserId) {
+        const { data } = await supabase
+          .from('resources').select('id, name, work_areas(name)').eq('user_id', currentUserId).is('deleted_at', null).maybeSingle();
+        if (cancelled) return;
+        if (data) setInternalParticipants([assignmentFromResource(data)]);
+      }
+      if (!cancelled) setParticipantsLoading(false);
+    }
+    loadParticipants();
+    return () => { cancelled = true; };
+  }, [isEditing, activity?.id, activity?.type, currentUserId]);
+
+  const durationHours = (Number(durationH) || 0) + (Number(durationM) || 0) / 60;
+
   function handleTypeChange(newType) {
     setType(newType);
     if (newType === 'correcao') setPriority('urgente');
@@ -35,26 +79,20 @@ export default function ActivityModal({ projectId, activity, onClose, onSaved, o
 
   async function handleAddAttachment(file) {
     setUploadingAttachment(true);
-    const ext = file.name.split('.').pop();
-    const path = `activities/${projectId}/${Date.now()}.${ext}`;
-    const { error: uploadError } = await supabase.storage.from('attachments').upload(path, file);
-    if (uploadError) { setUploadingAttachment(false); showToast('Erro ao enviar arquivo: ' + uploadError.message, { variant: 'error' }); return; }
-    const { data: urlData } = supabase.storage.from('attachments').getPublicUrl(path);
+    let uploaded;
+    try { uploaded = await uploadProjectFile('activities', projectId, file); }
+    catch (uploadError) { setUploadingAttachment(false); showToast('Erro ao enviar arquivo: ' + uploadError.message, { variant: 'error' }); return; }
 
     if (isEditing) {
       const { data, error } = await supabase.from('attachments')
-        .insert({ project_id: projectId, activity_id: activity.id, file_url: urlData.publicUrl, file_name: file.name })
+        .insert({ project_id: projectId, activity_id: activity.id, file_url: uploaded.file_url, file_name: uploaded.file_name })
         .select().single();
       setUploadingAttachment(false);
       if (error) { showToast('Erro ao salvar anexo: ' + error.message, { variant: 'error' }); return; }
       setAttachments(prev => [...prev, data]);
     } else {
       setUploadingAttachment(false);
-      setAttachments(prev => [...prev, {
-        id: 'temp-' + Date.now() + '-' + Math.random().toString(36).slice(2),
-        file_url: urlData.publicUrl,
-        file_name: file.name,
-      }]);
+      setAttachments(prev => [...prev, { id: 'temp-' + Date.now() + '-' + Math.random().toString(36).slice(2), ...uploaded }]);
     }
   }
 
@@ -66,60 +104,11 @@ export default function ActivityModal({ projectId, activity, onClose, onSaved, o
     setAttachments(prev => prev.filter(a => a.id !== att.id));
   }
 
-  async function getOrCreateUnassignedColumnId() {
-    const { data: existing, error: fetchError } = await supabase
-      .from('kanban_columns').select('*').eq('project_id', projectId).is('deleted_at', null);
-    if (fetchError) { showToast('Erro ao buscar colunas: ' + fetchError.message, { variant: 'error' }); return null; }
-
-    const found = existing.find(c => c.name.trim().toLowerCase() === UNASSIGNED_COLUMN_NAME.toLowerCase());
-    if (found) return found.id;
-
-    const minPos = existing.length ? Math.min(...existing.map(c => c.position)) : 0;
-    const { data, error } = await supabase
-      .from('kanban_columns')
-      .insert({ project_id: projectId, name: UNASSIGNED_COLUMN_NAME, position: minPos - 1, is_indicator: true })
-      .select().single();
-    if (error) { showToast('Erro ao criar coluna "Não atribuídos": ' + error.message, { variant: 'error' }); return null; }
-    return data.id;
-  }
-
-  async function createTaskFromActivity(payloadActivity, attachmentsList) {
-    const columnId = await getOrCreateUnassignedColumnId();
-    if (!columnId) return;
-
-    const { data: existingCards } = await supabase
-      .from('versions').select('position').eq('column_id', columnId).is('deleted_at', null)
-      .order('position', { ascending: false }).limit(1);
-    const nextPosition = existingCards && existingCards.length ? (existingCards[0].position ?? -1) + 1 : 0;
-
-    const { data: newVersion, error } = await supabase.from('versions').insert({
-      project_id: projectId,
-      column_id: columnId,
-      title: payloadActivity.title || ACTIVITY_TAG_LABEL[payloadActivity.type],
-      requester_name: payloadActivity.person_name,
-      change_date: payloadActivity.activity_date,
-      description: payloadActivity.description,
-      position: nextPosition,
-      priority: payloadActivity.priority || (payloadActivity.type === 'correcao' ? 'urgente' : 'normal'),
-      complexity: payloadActivity.complexity || 'media',
-    }).select().single();
-    if (error) { showToast('Erro ao criar tarefa a partir da solicitação: ' + error.message, { variant: 'error' }); return; }
-
-    if (attachmentsList && attachmentsList.length) {
-      const rows = attachmentsList.map(a => ({ project_id: projectId, version_id: newVersion.id, file_url: a.file_url, file_name: a.file_name }));
-      const { error: attError } = await supabase.from('attachments').insert(rows);
-      if (attError) showToast('Tarefa criada, mas houve um erro ao copiar os anexos: ' + attError.message, { variant: 'error' });
-    }
-
-    onDataChanged?.();
-    onTaskCreatedElsewhere?.();
-  }
-
   async function handleSave() {
     const finalPersonName = type === 'reuniao'
-      ? participants.map(p => p.trim()).filter(Boolean).join(', ')
+      ? [...internalParticipants.map(p => p.resource_name), ...participants.map(p => p.trim())].filter(Boolean).join(', ')
       : personName.trim();
-    const activity_date = date || new Date().toISOString().slice(0, 10);
+    const activity_date = date || todayLocal();
     const desc = description.trim();
     const finalTitle = title.trim();
 
@@ -128,6 +117,10 @@ export default function ActivityModal({ projectId, activity, onClose, onSaved, o
       return;
     }
     if (type !== 'reuniao' && !finalTitle) { showToast('Informe um título.', { variant: 'error' }); return; }
+    if (type === 'reuniao' && !(durationHours > 0)) {
+      showToast('Informe a duração da reunião — ela entra nas horas de projeto de cada participante da empresa.', { variant: 'error' });
+      return;
+    }
 
     const payload = {
       type,
@@ -138,26 +131,27 @@ export default function ActivityModal({ projectId, activity, onClose, onSaved, o
       title: type === 'reuniao' ? null : finalTitle,
       complexity: type === 'reuniao' ? null : complexity,
       priority: type === 'reuniao' ? null : priority,
+      duration_hours: type === 'reuniao' ? Math.round(durationHours * 100) / 100 : null,
     };
 
-    let result;
-    if (isEditing) {
-      result = await supabase.from('activities').update(payload).eq('id', activity.id);
-    } else {
-      result = await supabase.from('activities').insert({ ...payload, project_id: projectId }).select().single();
-    }
-    if (result.error) { showToast('Erro ao salvar atividade: ' + result.error.message, { variant: 'error' }); return; }
-
-    if (!isEditing && attachments.length) {
-      const rows = attachments.map(a => ({ project_id: projectId, activity_id: result.data.id, file_url: a.file_url, file_name: a.file_name }));
-      const { error: attError } = await supabase.from('attachments').insert(rows);
-      if (attError) showToast('Atividade salva, mas houve um erro ao salvar os anexos: ' + attError.message, { variant: 'error' });
-    }
+    // Atividade + participantes + anexos + card no Kanban (melhoria/correção
+    // nova) numa única transação no banco (save_activity).
+    const { error } = await supabase.rpc('save_activity', {
+      p_activity_id: isEditing ? activity.id : null,
+      p_project_id: projectId,
+      p_data: payload,
+      p_participants: type === 'reuniao' ? internalParticipants.map(p => p.resource_id) : [],
+      p_attachments: isEditing ? [] : attachments.map(a => ({ file_url: a.file_url, file_name: a.file_name })),
+    });
+    if (error) { showToast('Erro ao salvar atividade: ' + error.message, { variant: 'error' }); return; }
 
     const shouldGoToTasks = !isEditing && type !== 'reuniao';
     if (shouldGoToTasks) {
-      await createTaskFromActivity(payload, attachments);
+      onDataChanged?.();
+      onTaskCreatedElsewhere?.();
       showToast('Atividade salva e tarefa criada em "Não atribuídos"');
+    } else if (type === 'reuniao' && internalParticipants.length) {
+      showToast(`Reunião salva — ${formatHours(durationHours)} lançadas para ${internalParticipants.length} ${internalParticipants.length === 1 ? 'pessoa' : 'pessoas'}`);
     } else {
       showToast(isEditing ? 'Atividade atualizada' : 'Atividade salva');
     }
@@ -204,10 +198,38 @@ export default function ActivityModal({ projectId, activity, onClose, onSaved, o
 
         {type === 'reuniao' ? (
           <>
-            <label>{ACTIVITY_LABELS.reuniao.person}</label>
+            <label>Participantes da empresa <small className="label-hint">(recebem a duração como horas no projeto)</small></label>
+            {participantsLoading ? <p className="field-hint">Carregando...</p> : (
+              <ResourcePicker projectId={projectId} assignments={internalParticipants} onChange={setInternalParticipants} minRequired={0} />
+            )}
+            <label>Participantes externos <small className="label-hint">(cliente, fornecedor — não recebem horas)</small></label>
             <ParticipantsField participants={participants} onChange={setParticipants} />
-            <label>Data</label>
-            <input type="date" value={date} onChange={e => setDate(e.target.value)} />
+            <div className="row">
+              <div>
+                <label>Data</label>
+                <input type="date" value={date} onChange={e => setDate(e.target.value)} />
+              </div>
+              <div>
+                <label>Duração (obrigatório)</label>
+                <div className="duration-hm">
+                  <input type="number" min="0" step="1" value={durationH} onChange={e => setDurationH(e.target.value)} placeholder="0" aria-label="Horas" />
+                  <span>h</span>
+                  <select value={durationM || '0'} onChange={e => setDurationM(e.target.value)} aria-label="Minutos">
+                    {['0', '15', '30', '45'].includes(durationM || '0') ? null : <option value={durationM}>{durationM}</option>}
+                    <option value="0">00</option>
+                    <option value="15">15</option>
+                    <option value="30">30</option>
+                    <option value="45">45</option>
+                  </select>
+                  <span>min</span>
+                </div>
+              </div>
+            </div>
+            {internalParticipants.length > 0 && durationHours > 0 && (
+              <p className="field-hint">
+                Ao salvar: {formatHours(durationHours)} no projeto para {internalParticipants.map(p => p.resource_name + (p.area_name ? ' (' + p.area_name + ')' : '')).join(', ')}.
+              </p>
+            )}
           </>
         ) : (
           <div className="row">

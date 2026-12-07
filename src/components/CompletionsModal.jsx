@@ -1,6 +1,7 @@
 import { useState, useEffect, useCallback } from 'react';
 import { supabase } from '../lib/supabaseClient';
 import Spinner from './Spinner';
+import { showAlert } from '../utils/dialog';
 
 const KIND_LABELS = { checklist_item: 'Item de checklist', card: 'Card inteiro' };
 
@@ -21,7 +22,7 @@ export default function CompletionsModal({ onClose }) {
       .select('*, projects(name)')
       .order('created_at', { ascending: false })
       .limit(300);
-    if (error) { alert('Erro ao carregar conclusões: ' + error.message); setLoading(false); return; }
+    if (error) { showAlert('Erro ao carregar conclusões: ' + error.message); setLoading(false); return; }
     setCompletions(data || []);
     setLoading(false);
   }, []);

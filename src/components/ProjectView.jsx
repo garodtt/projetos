@@ -1,13 +1,14 @@
-import { useState, useEffect, useCallback } from 'react';
+import { lazy, useState, useEffect, useCallback } from 'react';
 import { supabase } from '../lib/supabaseClient';
-import ProjectModal from './ProjectModal';
-import ProjectVersionModal from './ProjectVersionModal';
+const ProjectModal = lazy(() => import('./ProjectModal'));
+const ProjectVersionModal = lazy(() => import('./ProjectVersionModal'));
 import ProjectHistoryTab from './ProjectHistoryTab';
 import { FileTextIcon, HistoryIcon } from './icons/Icons';
 import ActivitiesTab from './activities/ActivitiesTab';
 import TasksTab from './tasks/TasksTab';
 import ScheduleTab from './schedule/ScheduleTab';
 import Spinner from './Spinner';
+import ModalSuspense from './ModalSuspense';
 
 // Uma instância disso existe por aba de projeto aberta — cada uma mantém
 // sua própria sub-aba ativa (Atividades/Tarefas/Cronograma), scroll, etc,
@@ -91,6 +92,7 @@ export default function ProjectView({
         <ActivitiesTab
           projectId={projectId}
           projectName={currentProject.name}
+          currentUserId={currentUserId}
           onActivityConvertedToTask={() => setActiveTab('kanban')}
           onDataChanged={onDataChanged}
           onTaskCreatedElsewhere={bumpTaskRefresh}
@@ -115,7 +117,7 @@ export default function ProjectView({
       )}
 
       {projectModalOpen && (
-        <ProjectModal
+        <ModalSuspense><ProjectModal
           mode="edit"
           project={currentProject}
           currentUserRole={currentUserRole}
@@ -123,14 +125,14 @@ export default function ProjectView({
           onClose={() => setProjectModalOpen(false)}
           onSaved={handleSaved}
           onDeleted={handleDeleted}
-        />
+        /></ModalSuspense>
       )}
 
       {versionModalOpen && (
-        <ProjectVersionModal
+        <ModalSuspense><ProjectVersionModal
           projectId={projectId}
           onClose={() => { setVersionModalOpen(false); loadProject(); }}
-        />
+        /></ModalSuspense>
       )}
     </div>
   );

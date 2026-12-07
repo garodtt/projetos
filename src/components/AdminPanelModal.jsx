@@ -3,6 +3,7 @@ import { supabase } from '../lib/supabaseClient';
 import { useToast } from './Toast';
 import Spinner from './Spinner';
 import { SettingsIcon, PencilIcon, TrashIcon, PlusIcon, FolderIcon, UserCircleIcon, LogOutIcon } from './icons/Icons';
+import { showAlert, showConfirm, showPrompt } from '../utils/dialog';
 
 export default function AdminPanelModal({ onClose }) {
   const showToast = useToast();
@@ -24,8 +25,8 @@ export default function AdminPanelModal({ onClose }) {
       supabase.from('areas').select('*').order('name', { ascending: true }),
       supabase.from('user_areas').select('*'),
     ]);
-    if (profilesRes.error) { alert('Erro ao carregar usuários: ' + profilesRes.error.message); setLoading(false); return; }
-    if (areasRes.error) { alert('Erro ao carregar áreas: ' + areasRes.error.message); setLoading(false); return; }
+    if (profilesRes.error) { showAlert('Erro ao carregar usuários: ' + profilesRes.error.message); setLoading(false); return; }
+    if (areasRes.error) { showAlert('Erro ao carregar áreas: ' + areasRes.error.message); setLoading(false); return; }
     setProfiles(profilesRes.data || []);
     setAreas(areasRes.data || []);
     setUserAreas(userAreasRes.data || []);
@@ -72,7 +73,7 @@ export default function AdminPanelModal({ onClose }) {
     if (!bulkAreaId || !selectedUserIds.size) return;
     const rows = Array.from(selectedUserIds).map(userId => ({ user_id: userId, area_id: bulkAreaId }));
     const { error } = await supabase.from('user_areas').upsert(rows, { onConflict: 'user_id,area_id', ignoreDuplicates: true });
-    if (error) { alert('Erro ao atribuir área em lote: ' + error.message); return; }
+    if (error) { showAlert('Erro ao atribuir área em lote: ' + error.message); return; }
     setUserAreas(prev => {
       const existingKeys = new Set(prev.map(ua => ua.user_id + '|' + ua.area_id));
       const newOnes = rows.filter(r => !existingKeys.has(r.user_id + '|' + r.area_id));
@@ -87,7 +88,7 @@ export default function AdminPanelModal({ onClose }) {
     if (!bulkRole || !selectedUserIds.size) return;
     const ids = Array.from(selectedUserIds);
     const { error } = await supabase.from('user_profiles').update({ role: bulkRole }).in('id', ids);
-    if (error) { alert('Erro ao trocar papel em lote: ' + error.message); return; }
+    if (error) { showAlert('Erro ao trocar papel em lote: ' + error.message); return; }
     setProfiles(prev => prev.map(p => (ids.includes(p.id) ? { ...p, role: bulkRole } : p)));
     showToast('Papel atualizado pra ' + ids.length + ' usuário(s)');
     setSelectedUserIds(new Set());
@@ -97,10 +98,10 @@ export default function AdminPanelModal({ onClose }) {
   async function handleBulkDisable() {
     if (!selectedUserIds.size) return;
     const ids = Array.from(selectedUserIds);
-    if (!confirm('Desativar o acesso de ' + ids.length + ' usuário(s)? Eles não conseguem mais acessar nada até serem reativados.')) return;
+    if (!(await showConfirm('Desativar o acesso de ' + ids.length + ' usuário(s)? Eles não conseguem mais acessar nada até serem reativados.', { danger: true, confirmLabel: 'Desativar' }))) return;
     const now = new Date().toISOString();
     const { error } = await supabase.from('user_profiles').update({ disabled_at: now }).in('id', ids);
-    if (error) { alert('Erro ao desativar: ' + error.message); return; }
+    if (error) { showAlert('Erro ao desativar: ' + error.message); return; }
     setProfiles(prev => prev.map(p => (ids.includes(p.id) ? { ...p, disabled_at: now } : p)));
     showToast(ids.length + ' usuário(s) desativado(s)');
     setSelectedUserIds(new Set());
@@ -108,7 +109,7 @@ export default function AdminPanelModal({ onClose }) {
 
   async function handleReactivate(profile) {
     const { error } = await supabase.from('user_profiles').update({ disabled_at: null }).eq('id', profile.id);
-    if (error) { alert('Erro ao reativar: ' + error.message); return; }
+    if (error) { showAlert('Erro ao reativar: ' + error.message); return; }
     setProfiles(prev => prev.map(p => (p.id === profile.id ? { ...p, disabled_at: null } : p)));
     showToast(profile.email + ' reativado');
   }
@@ -117,12 +118,12 @@ export default function AdminPanelModal({ onClose }) {
     if (profile.role === 'admin' && newRole !== 'admin') {
       const remainingAdmins = profiles.filter(p => p.role === 'admin' && p.id !== profile.id).length;
       if (remainingAdmins === 0) {
-        alert('Não dá pra rebaixar — precisa sobrar pelo menos 1 admin no sistema.');
+        showAlert('Não dá pra rebaixar — precisa sobrar pelo menos 1 admin no sistema.');
         return;
       }
     }
     const { error } = await supabase.from('user_profiles').update({ role: newRole }).eq('id', profile.id);
-    if (error) { alert('Erro ao mudar papel: ' + error.message); return; }
+    if (error) { showAlert('Erro ao mudar papel: ' + error.message); return; }
     setProfiles(prev => prev.map(p => (p.id === profile.id ? { ...p, role: newRole } : p)));
     showToast('Papel de ' + profile.email + ' atualizado');
   }
@@ -130,11 +131,11 @@ export default function AdminPanelModal({ onClose }) {
   async function handleToggleArea(profile, area, checked) {
     if (checked) {
       const { error } = await supabase.from('user_areas').insert({ user_id: profile.id, area_id: area.id });
-      if (error) { alert('Erro ao atribuir área: ' + error.message); return; }
+      if (error) { showAlert('Erro ao atribuir área: ' + error.message); return; }
       setUserAreas(prev => [...prev, { user_id: profile.id, area_id: area.id }]);
     } else {
       const { error } = await supabase.from('user_areas').delete().eq('user_id', profile.id).eq('area_id', area.id);
-      if (error) { alert('Erro ao remover área: ' + error.message); return; }
+      if (error) { showAlert('Erro ao remover área: ' + error.message); return; }
       setUserAreas(prev => prev.filter(ua => !(ua.user_id === profile.id && ua.area_id === area.id)));
     }
   }
@@ -143,33 +144,38 @@ export default function AdminPanelModal({ onClose }) {
     const name = newAreaName.trim();
     if (!name) return;
     const { data, error } = await supabase.from('areas').insert({ name }).select().single();
-    if (error) { alert('Erro ao criar área: ' + error.message); return; }
+    if (error) { showAlert('Erro ao criar área: ' + error.message); return; }
     setAreas(prev => [...prev, data].sort((a, b) => a.name.localeCompare(b.name)));
     setNewAreaName('');
   }
 
   async function handleRenameArea(area) {
-    const newName = prompt('Novo nome da área:', area.name);
+    const newName = await showPrompt('Novo nome da área:', area.name, { title: 'Renomear área' });
     if (!newName || !newName.trim() || newName.trim() === area.name) return;
     const { error } = await supabase.from('areas').update({ name: newName.trim() }).eq('id', area.id);
-    if (error) { alert('Erro ao renomear: ' + error.message); return; }
+    if (error) { showAlert('Erro ao renomear: ' + error.message); return; }
     setAreas(prev => prev.map(a => (a.id === area.id ? { ...a, name: newName.trim() } : a)).sort((a, b) => a.name.localeCompare(b.name)));
   }
 
   async function handleDeleteArea(area) {
-    if (area.name === 'Geral') { alert('A área "Geral" não pode ser excluída — é o destino padrão de projeto sem área.'); return; }
-
     const { count } = await supabase.from('projects').select('id', { count: 'exact', head: true }).eq('area_id', area.id);
     if (count > 0) {
-      const proceed = confirm(`${count} projeto(s) está(ão) na área "${area.name}". Excluir vai mover esse(s) projeto(s) pra "Geral". Continuar?`);
+      // Projetos não podem ficar sem área (somem pra quem não é admin):
+      // vão pra outra área existente — a "Geral", se houver, senão a
+      // primeira em ordem alfabética.
+      const others = areas.filter(a => a.id !== area.id);
+      if (!others.length) { showAlert('Essa é a única área e ainda tem projeto nela. Crie outra área antes de excluir esta.'); return; }
+      const target = others.find(a => a.name === 'Geral') || others[0];
+      const proceed = await showConfirm(`${count} projeto(s) está(ão) na área "${area.name}". Excluir vai mover esse(s) projeto(s) pra "${target.name}". Continuar?`, { danger: true, confirmLabel: 'Excluir área' });
       if (!proceed) return;
-      const geral = areas.find(a => a.name === 'Geral');
-      const { error: moveError } = await supabase.from('projects').update({ area_id: geral.id }).eq('area_id', area.id);
-      if (moveError) { alert('Erro ao mover projetos: ' + moveError.message); return; }
+      const { error: moveError } = await supabase.from('projects').update({ area_id: target.id }).eq('area_id', area.id);
+      if (moveError) { showAlert('Erro ao mover projetos: ' + moveError.message); return; }
+    } else if (!(await showConfirm(`Excluir a área "${area.name}"?`, { danger: true, confirmLabel: 'Excluir' }))) {
+      return;
     }
 
     const { error } = await supabase.from('areas').delete().eq('id', area.id);
-    if (error) { alert('Erro ao excluir área: ' + error.message); return; }
+    if (error) { showAlert('Erro ao excluir área: ' + error.message); return; }
     load();
   }
 
@@ -192,7 +198,7 @@ export default function AdminPanelModal({ onClose }) {
             {areas.map(area => (
               <span key={area.id} className="admin-area-chip">
                 <span className="admin-area-chip-name">{area.name}</span>
-                {area.name !== 'Geral' && (
+                {(
                   <span className="admin-area-chip-actions">
                     <button type="button" className="icon-btn-sm" onClick={() => handleRenameArea(area)} title="Renomear área">
                       <PencilIcon width={13} height={13} />

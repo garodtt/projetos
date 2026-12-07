@@ -3,6 +3,7 @@ import { supabase } from '../../lib/supabaseClient';
 import { useToast } from '../Toast';
 import { useModalShortcuts } from '../../hooks/useModalShortcuts';
 import { XIcon, CheckSquareIcon } from '../icons/Icons';
+import { showAlert } from '../../utils/dialog';
 
 function computeProgress(checklist) {
   if (!checklist || !checklist.length) return 0;
@@ -34,7 +35,7 @@ export default function TaskChecklistModal({ task, onClose, onSaved }) {
     const progress_percent = computeProgress(checklist);
     const { error } = await supabase.from('schedule_tasks').update({ checklist, progress_percent }).eq('id', task.id);
     setSaving(false);
-    if (error) { alert('Erro ao salvar checklist: ' + error.message); return; }
+    if (error) { showAlert('Erro ao salvar checklist: ' + error.message); return; }
     showToast('Checklist atualizado');
     onSaved();
   }

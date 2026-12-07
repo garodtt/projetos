@@ -3,10 +3,12 @@ import { supabase } from '../lib/supabaseClient';
 import { useToast } from './Toast';
 import Spinner from './Spinner';
 import { useModalShortcuts } from '../hooks/useModalShortcuts';
-import { formatDate } from '../utils/format';
+import { formatDate, todayLocal } from '../utils/format';
 import { COMPLEXITY_LABEL } from '../constants';
+import { formatHours } from '../utils/resources';
 
 const COMPLEXITY_ORDER = { grande: 3, media: 2, minima: 1 };
+const SOURCE_LABEL = { tarefa: 'Tarefa', reuniao: 'Reunião', ajuste: 'Ajuste' };
 
 export default function MyAccountModal({ session, currentUserRole, onClose }) {
   const showToast = useToast();
@@ -17,6 +19,7 @@ export default function MyAccountModal({ session, currentUserRole, onClose }) {
   const [confirmPassword, setConfirmPassword] = useState('');
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState('');
+  const [myHours, setMyHours] = useState(null);
 
   useModalShortcuts(onClose, newPassword && confirmPassword ? handleChangePassword : null);
 
@@ -44,6 +47,30 @@ export default function MyAccountModal({ session, currentUserRole, onClose }) {
         });
         setMyTasks(active);
       });
+  }, [session.user.id]);
+
+  // Minhas horas: lançamentos do recurso vinculado ao meu login.
+  useEffect(() => {
+    async function loadHours() {
+      const { data: me } = await supabase.from('resources')
+        .select('id, name, work_areas(name)').eq('user_id', session.user.id).is('deleted_at', null).maybeSingle();
+      if (!me) { setMyHours({ resource: null }); return; }
+      const { data: entries } = await supabase.from('time_entries')
+        .select('id, hours, entry_date, source, description, projects(name)')
+        .eq('resource_id', me.id).order('entry_date', { ascending: false }).limit(1000);
+      const monthStart = todayLocal().slice(0, 8) + '01';
+      const byProject = {};
+      let monthTotal = 0; let total = 0;
+      (entries || []).forEach(e => {
+        const h = Number(e.hours);
+        const key = e.projects?.name || '(projeto)';
+        if (!byProject[key]) byProject[key] = { month: 0, total: 0 };
+        byProject[key].total += h; total += h;
+        if (e.entry_date >= monthStart) { byProject[key].month += h; monthTotal += h; }
+      });
+      setMyHours({ resource: me, entries: entries || [], byProject, monthTotal, total });
+    }
+    loadHours();
   }, [session.user.id]);
 
   async function handleChangePassword(e) {
@@ -93,7 +120,7 @@ export default function MyAccountModal({ session, currentUserRole, onClose }) {
         ) : (
           <div className="my-tasks-list">
             {myTasks.map(t => {
-              const isOverdue = Boolean(t.due_date) && t.due_date < new Date().toISOString().slice(0, 10);
+              const isOverdue = Boolean(t.due_date) && t.due_date < todayLocal();
               return (
                 <div key={t.id} className="my-tasks-row">
                   <span className={isOverdue ? 'due-date-line overdue my-tasks-date' : 'due-date-line my-tasks-date'}>
@@ -107,6 +134,46 @@ export default function MyAccountModal({ session, currentUserRole, onClose }) {
               );
             })}
           </div>
+        )}
+
+        <hr className="my-account-divider" />
+
+        <h4 className="admin-section-title">Minhas horas</h4>
+        {myHours === null ? <Spinner /> : !myHours.resource ? (
+          <p className="version-column-hint">
+            Seu login ainda não está vinculado a nenhum recurso (pessoa). Abra <strong>Recursos (pessoas)</strong> e use
+            "Este recurso sou eu", ou peça pra um administrador fazer o vínculo.
+          </p>
+        ) : (
+          <>
+            <p className="version-column-hint">
+              Como <strong>{myHours.resource.name}</strong>{myHours.resource.work_areas?.name ? ' (' + myHours.resource.work_areas.name + ')' : ''}:
+              {' '}<strong>{formatHours(myHours.monthTotal)}</strong> este mês · <strong>{formatHours(myHours.total)}</strong> no total.
+              Faltou alguma hora? Peça um ajuste em <strong>Horas da equipe → Ajustes</strong>.
+            </p>
+            {Object.keys(myHours.byProject).length > 0 && (
+              <table className="hours-table compact">
+                <thead><tr><th>Projeto</th><th className="num">Este mês</th><th className="num">Total</th></tr></thead>
+                <tbody>
+                  {Object.entries(myHours.byProject).sort((a, b) => b[1].total - a[1].total).map(([proj, h]) => (
+                    <tr key={proj}><td>{proj}</td><td className="num">{formatHours(h.month)}</td><td className="num"><strong>{formatHours(h.total)}</strong></td></tr>
+                  ))}
+                </tbody>
+              </table>
+            )}
+            {myHours.entries.length > 0 && (
+              <details className="my-hours-details">
+                <summary>Últimos lançamentos</summary>
+                <ul className="version-history-items-list">
+                  {myHours.entries.slice(0, 15).map(e => (
+                    <li key={e.id}>
+                      {formatDate(e.entry_date)} · {formatHours(e.hours)} · {e.projects?.name} — {SOURCE_LABEL[e.source]}{e.description ? ': ' + e.description : ''}
+                    </li>
+                  ))}
+                </ul>
+              </details>
+            )}
+          </>
         )}
 
         <hr className="my-account-divider" />

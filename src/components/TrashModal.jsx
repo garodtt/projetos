@@ -2,6 +2,7 @@ import { useState, useEffect, useCallback } from 'react';
 import { supabase } from '../lib/supabaseClient';
 import { useToast } from './Toast';
 import Spinner from './Spinner';
+import { showAlert } from '../utils/dialog';
 
 const ENTITY_CONFIG = [
   { key: 'activities', table: 'activities', label: 'Atividades', titleField: 'title', fallbackField: 'description', extraField: 'person_name' },
@@ -45,7 +46,7 @@ export default function TrashModal({ onClose, onRestored }) {
 
   async function restore(cfg, item) {
     const { error } = await supabase.from(cfg.table).update({ deleted_at: null }).eq('id', item.id);
-    if (error) { alert('Erro ao restaurar: ' + error.message); return; }
+    if (error) { showAlert('Erro ao restaurar: ' + error.message); return; }
     showToast('Item restaurado');
     load();
     onRestored?.();
@@ -54,7 +55,7 @@ export default function TrashModal({ onClose, onRestored }) {
   async function purge(cfg, item) {
     const { error } = await supabase.from(cfg.table).delete().eq('id', item.id);
     setConfirmingPurgeId(null);
-    if (error) { alert('Erro ao excluir definitivamente: ' + error.message); return; }
+    if (error) { showAlert('Erro ao excluir definitivamente: ' + error.message); return; }
     showToast('Excluído definitivamente');
     load();
   }

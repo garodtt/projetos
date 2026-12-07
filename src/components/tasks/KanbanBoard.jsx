@@ -1,31 +1,31 @@
-import { useState, useEffect, useCallback } from 'react';
+import { lazy, useState, useEffect, useCallback } from 'react';
 import { supabase } from '../../lib/supabaseClient';
-import { formatDate } from '../../utils/format';
+import { formatDate, todayLocal } from '../../utils/format';
 import { isImageFile, fileIcon } from '../../utils/files';
 import { COMPLEXITY_LABEL } from '../../constants';
-import { registerVersionColumnArrival, fetchVersionProgress } from '../../utils/versioning';
-import VersionModal from './VersionModal';
-import ColumnSettingsModal from './ColumnSettingsModal';
+import { fetchVersionProgress } from '../../utils/versioning';
+const VersionModal = lazy(() => import('./VersionModal'));
+const ColumnSettingsModal = lazy(() => import('./ColumnSettingsModal'));
 import TextPromptModal from '../TextPromptModal';
 import Spinner from '../Spinner';
 import { useToast } from '../Toast';
+import { StorageImage, StorageLink } from '../StorageFile';
+import ModalSuspense from '../ModalSuspense';
 
 function renderAttachmentsPreview(attachments) {
   if (!attachments || attachments.length === 0) return null;
   if (attachments.length === 1) {
     const att = attachments[0];
     return isImageFile(att.file_name) ? (
-      <img className="kanban-card-thumb" src={att.file_url} alt="" />
+      <StorageImage className="kanban-card-thumb" src={att.file_url} />
     ) : (
-      <a
+      <StorageLink
         className="attachment-chip"
         href={att.file_url}
-        target="_blank"
-        rel="noreferrer"
         onClick={e => e.stopPropagation()}
       >
         {fileIcon(att.file_name)} {att.file_name}
-      </a>
+      </StorageLink>
     );
   }
   return <span className="attachment-chip attachment-chip-count">📎 {attachments.length} anexos</span>;
@@ -157,7 +157,6 @@ export default function KanbanBoard({ projectId, onDataChanged, refreshTick, onV
   async function reorderCard(draggedCardId, targetColumnId, targetCardId, position) {
     const draggedCard = versions.find(v => v.id === draggedCardId);
     if (!draggedCard) return;
-    const previousColumnId = draggedCard.column_id;
 
     let columnItems = cardsInColumn(targetColumnId).filter(v => v.id !== draggedCardId);
 
@@ -168,20 +167,14 @@ export default function KanbanBoard({ projectId, onDataChanged, refreshTick, onV
     }
     columnItems.splice(insertIndex, 0, draggedCard);
 
-    const updates = columnItems.map((v, idx) => ({ id: v.id, position: idx }));
-
-    const results = await Promise.all(updates.map(u =>
-      supabase.from('versions').update({ position: u.position, column_id: targetColumnId }).eq('id', u.id)
-    ));
-    const failed = results.find(r => r.error);
-    if (failed) { showToast('Erro ao mover item: ' + failed.error.message, { variant: 'error' }); return; }
-
-    if (previousColumnId !== targetColumnId) {
-      const targetColumn = columns.find(c => c.id === targetColumnId);
-      if (targetColumn?.is_version_column && draggedCard.complexity) {
-        await registerVersionColumnArrival(projectId, draggedCard.complexity, draggedCard.id, draggedCard.title);
-      }
-    }
+    // Uma chamada atômica: muda a coluna e reordena o destino. Se o card
+    // chegou na coluna de versão, o próprio banco conta pro versionamento.
+    const { error: moveError } = await supabase.rpc('move_kanban_card', {
+      p_card_id: draggedCardId,
+      p_column_id: targetColumnId,
+      p_ordered_ids: columnItems.map(v => v.id),
+    });
+    if (moveError) { showToast('Erro ao mover item: ' + moveError.message, { variant: 'error' }); load(); return; }
 
     load();
     onVersionChanged?.();
@@ -225,7 +218,7 @@ export default function KanbanBoard({ projectId, onDataChanged, refreshTick, onV
       ) : (
         <div className="kanban-board">
           {sortedColumns.map((col, idx) => {
-            const todayStr = new Date().toISOString().slice(0, 10);
+            const todayStr = todayLocal();
             const items = cardsInColumn(col.id);
             return (
               <div key={col.id} className="kanban-column">
@@ -303,7 +296,7 @@ export default function KanbanBoard({ projectId, onDataChanged, refreshTick, onV
       )}
 
       {modalOpen && (
-        <VersionModal
+        <ModalSuspense><VersionModal
           projectId={projectId}
           columnId={modalColumnId}
           version={modalVersion}
@@ -311,15 +304,15 @@ export default function KanbanBoard({ projectId, onDataChanged, refreshTick, onV
           isVersionColumn={modalColumnIsVersionColumn}
           onClose={() => setModalOpen(false)}
           onSaved={() => { setModalOpen(false); load(); onVersionChanged?.(); onDataChanged?.(); }}
-        />
+        /></ModalSuspense>
       )}
 
       {settingsColumn && (
-        <ColumnSettingsModal
+        <ModalSuspense><ColumnSettingsModal
           column={settingsColumn}
           onClose={() => setSettingsColumn(null)}
           onSaved={() => { setSettingsColumn(null); load(); }}
-        />
+        /></ModalSuspense>
       )}
 
       {textPromptConfig && (

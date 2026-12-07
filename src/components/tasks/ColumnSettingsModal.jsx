@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { supabase } from '../../lib/supabaseClient';
 import { useToast } from '../Toast';
+import { showAlert } from '../../utils/dialog';
 
 const DEFAULT_COLOR = '#facc15';
 
@@ -14,7 +15,7 @@ export default function ColumnSettingsModal({ column, onClose, onSaved }) {
 
   async function handleSave() {
     const trimmedName = name.trim();
-    if (!trimmedName) { alert('Informe um nome para a coluna.'); return; }
+    if (!trimmedName) { showAlert('Informe um nome para a coluna.'); return; }
 
     const payload = {
       name: trimmedName,
@@ -23,7 +24,7 @@ export default function ColumnSettingsModal({ column, onClose, onSaved }) {
       color: useCustomColor ? color : null,
     };
     const { error } = await supabase.from('kanban_columns').update(payload).eq('id', column.id);
-    if (error) { alert('Erro ao salvar configurações da coluna: ' + error.message); return; }
+    if (error) { showAlert('Erro ao salvar configurações da coluna: ' + error.message); return; }
 
     if (isVersionColumn) {
       const { error: clearError } = await supabase

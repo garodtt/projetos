@@ -3,6 +3,7 @@ import { supabase } from '../lib/supabaseClient';
 import { useToast } from './Toast';
 import Spinner from './Spinner';
 import { buildVersionLabel, fetchVersionProgress } from '../utils/versioning';
+import { showAlert } from '../utils/dialog';
 
 const LEVEL_LABEL = { grande: 'Grande', media: 'Média', minima: 'Mínima' };
 
@@ -29,7 +30,7 @@ export default function ProjectVersionModal({ projectId, onClose }) {
       supabase.from('kanban_columns').select('name').eq('project_id', projectId).eq('is_version_column', true).is('deleted_at', null).maybeSingle(),
       fetchVersionProgress(projectId),
     ]);
-    if (projRes.error) { alert('Erro ao carregar versão: ' + projRes.error.message); setLoading(false); return; }
+    if (projRes.error) { showAlert('Erro ao carregar versão: ' + projRes.error.message); setLoading(false); return; }
 
     setProject(projRes.data);
     setThresholds(progress.thresholds);
@@ -44,7 +45,7 @@ export default function ProjectVersionModal({ projectId, onClose }) {
   async function loadBumpItems(bumpId) {
     if (bumpItemsByBumpId[bumpId]) return;
     const { data, error } = await supabase.from('version_bump_items').select('*').eq('version_bump_id', bumpId);
-    if (error) { alert('Erro ao carregar itens da versão: ' + error.message); return; }
+    if (error) { showAlert('Erro ao carregar itens da versão: ' + error.message); return; }
     setBumpItemsByBumpId(prev => ({ ...prev, [bumpId]: data }));
   }
 
@@ -59,7 +60,7 @@ export default function ProjectVersionModal({ projectId, onClose }) {
       version_threshold_media: Math.max(1, Number(thresholds.media) || 1),
       version_threshold_minima: Math.max(1, Number(thresholds.minima) || 1),
     }).eq('id', projectId);
-    if (error) { alert('Erro ao salvar configuração: ' + error.message); return; }
+    if (error) { showAlert('Erro ao salvar configuração: ' + error.message); return; }
     showToast('Configuração de versão salva');
     load();
   }

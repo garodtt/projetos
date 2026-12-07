@@ -1,22 +1,30 @@
-import { useState, useEffect, useCallback } from 'react';
+import { useState, useEffect, useCallback, lazy } from 'react';
 import { supabase } from './lib/supabaseClient';
 import LoginScreen from './components/LoginScreen';
 import UpdatePasswordScreen from './components/UpdatePasswordScreen';
 import Sidebar from './components/Sidebar';
-import ProjectModal from './components/ProjectModal';
 import ProjectView from './components/ProjectView';
-import GlobalSearchModal from './components/GlobalSearchModal';
-import TrashModal from './components/TrashModal';
-import ArchivedProjectsModal from './components/ArchivedProjectsModal';
-import ResourcesModal from './components/ResourcesModal';
-import ConflictsModal from './components/ConflictsModal';
-import AdminPanelModal from './components/AdminPanelModal';
-import CompletionsModal from './components/CompletionsModal';
-import MyAccountModal from './components/MyAccountModal';
 import { XIcon } from './components/icons/Icons';
-import CombinedScheduleView from './components/schedule/CombinedScheduleView';
 import Spinner from './components/Spinner';
+import { CurrentUserProvider } from './lib/currentUser';
+import ModalSuspense, { InlineSuspense } from './components/ModalSuspense';
+
+// Janelas e telas que não aparecem na abertura do app são carregadas só
+// quando usadas (deixa o pacote inicial bem menor).
+const ProjectModal = lazy(() => import('./components/ProjectModal'));
+const GlobalSearchModal = lazy(() => import('./components/GlobalSearchModal'));
+const TrashModal = lazy(() => import('./components/TrashModal'));
+const ArchivedProjectsModal = lazy(() => import('./components/ArchivedProjectsModal'));
+const ResourcesModal = lazy(() => import('./components/ResourcesModal'));
+const ConflictsModal = lazy(() => import('./components/ConflictsModal'));
+const AdminPanelModal = lazy(() => import('./components/AdminPanelModal'));
+const CompletionsModal = lazy(() => import('./components/CompletionsModal'));
+const TeamHoursModal = lazy(() => import('./components/TeamHoursModal'));
+const MyAccountModal = lazy(() => import('./components/MyAccountModal'));
+const CombinedScheduleView = lazy(() => import('./components/schedule/CombinedScheduleView'));
+
 import { computeAllConflicts } from './utils/resources';
+import { showAlert } from './utils/dialog';
 
 const OPEN_TABS_KEY = 'gp_open_project_tabs';
 const ACTIVE_TAB_KEY = 'gp_active_project_tab';
@@ -57,6 +65,7 @@ export default function App() {
   const [adminPanelOpen, setAdminPanelOpen] = useState(false);
   const [myAccountOpen, setMyAccountOpen] = useState(false);
   const [completionsOpen, setCompletionsOpen] = useState(false);
+  const [teamHoursOpen, setTeamHoursOpen] = useState(false);
   const [currentUserRole, setCurrentUserRole] = useState(null);
 
   const [mainView, setMainView] = useState(() => {
@@ -68,53 +77,27 @@ export default function App() {
   const loadProjects = useCallback(async () => {
     const { data, error } = await supabase
       .from('projects').select('*, areas(name)').order('created_at', { ascending: false });
-    if (error) { alert('Erro ao carregar projetos: ' + error.message); setProjectsLoading(false); return; }
+    if (error) { showAlert('Erro ao carregar projetos: ' + error.message); setProjectsLoading(false); return; }
     setProjects(data);
     setProjectsLoading(false);
   }, []);
 
-  const loadPendingCounts = useCallback(async () => {
-    const { data: indicatorCols, error: colsError } = await supabase
-      .from('kanban_columns').select('id, project_id').eq('is_indicator', true).is('deleted_at', null);
-    if (colsError) { console.error(colsError); return; }
-    if (!indicatorCols || !indicatorCols.length) { setPendingCounts({}); return; }
-
-    const colIds = indicatorCols.map(c => c.id);
-    const { data: cards, error: cardsError } = await supabase
-      .from('versions').select('column_id').in('column_id', colIds).is('deleted_at', null);
-    if (cardsError) { console.error(cardsError); return; }
-
-    const colToProject = {};
-    indicatorCols.forEach(c => { colToProject[c.id] = c.project_id; });
-
+  // Pendências (cards em coluna "indicador") e progresso do checklist de
+  // cada projeto, já somados no banco (RPC project_card_stats) — antes o
+  // navegador baixava todas as colunas e todos os cards do sistema.
+  // Progresso = itens de checklist concluídos / total, somando TODOS os
+  // cards do projeto.
+  const refreshCardAggregates = useCallback(async () => {
+    const { data, error } = await supabase.rpc('project_card_stats');
+    if (error) { console.error(error); return; }
     const counts = {};
-    cards.forEach(v => {
-      const pid = colToProject[v.column_id];
-      if (pid) counts[pid] = (counts[pid] || 0) + 1;
+    const percents = {};
+    (data || []).forEach(row => {
+      if (Number(row.pending_count)) counts[row.project_id] = Number(row.pending_count);
+      const total = Number(row.checklist_total);
+      percents[row.project_id] = total > 0 ? Math.round((Number(row.checklist_done) / total) * 100) : null;
     });
     setPendingCounts(counts);
-  }, []);
-
-  // Progresso do projeto como um todo: soma TODOS os itens de checklist de
-  // TODOS os cards do projeto (não coluna por coluna) — concluídos / total.
-  // 2 tarefas com 2 itens cada = 4 no total; completar 1 tarefa inteira
-  // (2 itens) = 50%.
-  const loadProjectProgress = useCallback(async () => {
-    const { data, error } = await supabase.from('versions').select('project_id, checklist').is('deleted_at', null);
-    if (error) { console.error(error); return; }
-
-    const totals = {};
-    (data || []).forEach(v => {
-      const items = v.checklist || [];
-      if (!totals[v.project_id]) totals[v.project_id] = { done: 0, total: 0 };
-      totals[v.project_id].total += items.length;
-      totals[v.project_id].done += items.filter(i => i.done).length;
-    });
-
-    const percents = {};
-    Object.entries(totals).forEach(([pid, t]) => {
-      percents[pid] = t.total > 0 ? Math.round((t.done / t.total) * 100) : null;
-    });
     setProjectProgress(percents);
   }, []);
 
@@ -124,14 +107,6 @@ export default function App() {
     conflicts.forEach(c => c.tasks.forEach(t => ids.add(t.projectId)));
     setResourceConflictProjectIds(ids);
   }, []);
-
-  // Junta os dois refreshes que dependem dos cards (pendências + progresso)
-  // num só, pra não precisar espalhar duas props de refresh pelos
-  // componentes filhos — quem já chamava loadPendingCounts como
-  // onDataChanged agora chama isso, e ganha o progresso de brinde.
-  const refreshCardAggregates = useCallback(async () => {
-    await Promise.all([loadPendingCounts(), loadProjectProgress()]);
-  }, [loadPendingCounts, loadProjectProgress]);
 
   useEffect(() => {
     supabase.auth.getSession().then(({ data }) => setSession(data.session));
@@ -169,18 +144,6 @@ export default function App() {
     await supabase.auth.signOut();
   }
 
-  async function createDefaultColumns(projectId) {
-    const defaults = [
-      { name: 'Planejado', position: 0 },
-      { name: 'Em andamento', position: 1 },
-      { name: 'Concluído', position: 2 },
-    ];
-    const { error } = await supabase.from('kanban_columns').insert(
-      defaults.map(c => ({ project_id: projectId, ...c }))
-    );
-    if (error) alert('Não foi possível criar as colunas padrão: ' + error.message);
-  }
-
   // Abre um projeto numa aba — se já estiver aberto, só troca pra ela (sem
   // recarregar nada, o estado da aba continua onde estava). Se não, cria
   // uma aba nova. 'tab' é a sub-aba (Atividades/Tarefas/Cronograma) que
@@ -210,10 +173,10 @@ export default function App() {
     setProjectModalOpen(true);
   }
 
-  async function handleProjectSaved(savedProject, isNew) {
+  async function handleProjectSaved(savedProject) {
     setProjectModalOpen(false);
     await loadProjects();
-    if (isNew) await createDefaultColumns(savedProject.id);
+    // As colunas padrão do quadro já nascem junto com o projeto (gatilho no banco).
     selectProject(savedProject.id);
   }
 
@@ -261,6 +224,7 @@ export default function App() {
   }
 
   return (
+    <CurrentUserProvider userId={session.user.id} email={session.user.email} role={currentUserRole}>
     <div className="app">
       <Sidebar
         projects={projects}
@@ -279,6 +243,7 @@ export default function App() {
         onOpenTrash={() => setTrashModalOpen(true)}
         onOpenArchived={() => setArchivedModalOpen(true)}
         onOpenResources={() => setResourcesModalOpen(true)}
+        onOpenTeamHours={() => setTeamHoursOpen(true)}
         onOpenConflicts={() => setConflictsModalOpen(true)}
         isAdmin={currentUserRole === 'admin'}
         onOpenAdminPanel={() => setAdminPanelOpen(true)}
@@ -291,7 +256,7 @@ export default function App() {
 
       <main className="content">
         {mainView === 'combinedSchedule' && combinedScope && (
-          <CombinedScheduleView scope={combinedScope} onOpenProject={handleOpenProjectFromCombined} />
+          <InlineSuspense><CombinedScheduleView scope={combinedScope} onOpenProject={handleOpenProjectFromCombined} /></InlineSuspense>
         )}
 
         {mainView === 'projectTabs' && (
@@ -345,7 +310,7 @@ export default function App() {
       </main>
 
       {projectModalOpen && (
-        <ProjectModal
+        <ModalSuspense><ProjectModal
           mode={projectModalMode}
           project={null}
           initialFolderId={initialFolderId}
@@ -353,53 +318,63 @@ export default function App() {
           currentUserId={session.user.id}
           onClose={() => setProjectModalOpen(false)}
           onSaved={handleProjectSaved}
-        />
+        /></ModalSuspense>
       )}
 
       {searchModalOpen && (
-        <GlobalSearchModal
+        <ModalSuspense><GlobalSearchModal
           onClose={() => setSearchModalOpen(false)}
           onNavigate={handleSearchNavigate}
-        />
+        /></ModalSuspense>
       )}
 
       {trashModalOpen && (
-        <TrashModal
+        <ModalSuspense><TrashModal
           onClose={() => setTrashModalOpen(false)}
           onRestored={() => { refreshCardAggregates(); refreshConflicts(); setGlobalTaskRefreshTick(t => t + 1); }}
-        />
+        /></ModalSuspense>
       )}
 
       {archivedModalOpen && (
-        <ArchivedProjectsModal
+        <ModalSuspense><ArchivedProjectsModal
           projects={projects}
           onClose={() => setArchivedModalOpen(false)}
           onUnarchived={loadProjects}
-        />
+        /></ModalSuspense>
       )}
 
       {resourcesModalOpen && (
-        <ResourcesModal onClose={() => { setResourcesModalOpen(false); refreshConflicts(); }} />
+        <ModalSuspense><ResourcesModal
+          onClose={() => { setResourcesModalOpen(false); refreshConflicts(); }}
+        /></ModalSuspense>
       )}
 
       {conflictsModalOpen && (
-        <ConflictsModal
+        <ModalSuspense><ConflictsModal
           onClose={() => setConflictsModalOpen(false)}
           onOpenProject={handleOpenProjectFromConflicts}
-        />
+        /></ModalSuspense>
       )}
 
       {adminPanelOpen && (
-        <AdminPanelModal onClose={() => setAdminPanelOpen(false)} />
+        <ModalSuspense><AdminPanelModal onClose={() => setAdminPanelOpen(false)} /></ModalSuspense>
       )}
 
       {myAccountOpen && (
-        <MyAccountModal session={session} currentUserRole={currentUserRole} onClose={() => setMyAccountOpen(false)} />
+        <ModalSuspense><MyAccountModal session={session} currentUserRole={currentUserRole} onClose={() => setMyAccountOpen(false)} /></ModalSuspense>
+      )}
+
+      {teamHoursOpen && (
+        <ModalSuspense><TeamHoursModal
+          initialProjectId={mainView === 'projectTabs' ? (activeProjectId || '') : ''}
+          onClose={() => setTeamHoursOpen(false)}
+        /></ModalSuspense>
       )}
 
       {completionsOpen && (
-        <CompletionsModal onClose={() => setCompletionsOpen(false)} />
+        <ModalSuspense><CompletionsModal onClose={() => setCompletionsOpen(false)} /></ModalSuspense>
       )}
     </div>
+    </CurrentUserProvider>
   );
 }

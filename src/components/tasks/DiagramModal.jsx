@@ -3,6 +3,7 @@ import { supabase } from '../../lib/supabaseClient';
 import { DRAWIO_EMBED_URL, BLANK_DIAGRAM_XML } from '../../constants';
 import { invertSvgDataUri } from '../../utils/svgColor';
 import { useToast } from '../Toast';
+import { showAlert } from '../../utils/dialog';
 
 function safeFilename(name) {
   return (name || 'diagrama').trim().replace(/[\\/:*?"<>|]+/g, '-') || 'diagrama';
@@ -81,7 +82,7 @@ export default function DiagramModal({ projectId, diagram, posX = 40, posY = 40,
         ...payload, project_id: projectId, type: 'diagrama', pos_x: posX, pos_y: posY, z_index: zIndex,
       }).select().single();
     }
-    if (result.error) { alert('Erro ao salvar diagrama: ' + result.error.message); return; }
+    if (result.error) { showAlert('Erro ao salvar diagrama: ' + result.error.message); return; }
 
     setCurrentId(result.data.id);
     setTitle(result.data.title);
@@ -101,7 +102,7 @@ export default function DiagramModal({ projectId, diagram, posX = 40, posY = 40,
     if (!currentId) return;
     const idToDelete = currentId;
     const { error } = await supabase.from('panel_items').update({ deleted_at: new Date().toISOString() }).eq('id', idToDelete);
-    if (error) { alert('Erro ao excluir diagrama: ' + error.message); return; }
+    if (error) { showAlert('Erro ao excluir diagrama: ' + error.message); return; }
     showToast('Diagrama excluído', {
       actionLabel: 'Desfazer',
       onAction: async () => {
@@ -114,12 +115,12 @@ export default function DiagramModal({ projectId, diagram, posX = 40, posY = 40,
   }
 
   function handleDownloadSvg() {
-    if (!displaySvg) { alert('Não há diagrama pra exportar ainda.'); return; }
+    if (!displaySvg) { showAlert('Não há diagrama pra exportar ainda.'); return; }
     downloadDataUri(displaySvg, safeFilename(title) + '.svg');
   }
 
   function handleDownloadPng() {
-    if (!displaySvg) { alert('Não há diagrama pra exportar ainda.'); return; }
+    if (!displaySvg) { showAlert('Não há diagrama pra exportar ainda.'); return; }
     const img = new Image();
     img.onload = () => {
       const scale = 2;
@@ -132,7 +133,7 @@ export default function DiagramModal({ projectId, diagram, posX = 40, posY = 40,
       ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
       downloadDataUri(canvas.toDataURL('image/png'), safeFilename(title) + '.png');
     };
-    img.onerror = () => alert('Erro ao gerar PNG. Tente exportar como SVG.');
+    img.onerror = () => showAlert('Erro ao gerar PNG. Tente exportar como SVG.');
     img.src = displaySvg;
   }
 

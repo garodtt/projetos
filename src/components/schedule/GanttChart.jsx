@@ -8,6 +8,7 @@ import {
   fullMonthYearLabel,
 } from '../../utils/schedule';
 import { isBusinessDay, computeNationalHolidays } from '../../utils/businessDays';
+import { todayLocal } from '../../utils/format';
 
 const TOP_ROW_HEIGHT = 24;
 const BOTTOM_ROW_HEIGHT = 36;
@@ -112,7 +113,7 @@ export default function GanttChart({ tasks, dependencies, viewMode, rangeStart, 
   const totalWidth = totalDays * dayWidth;
   const bodyHeight = Math.max(tasks.length * ROW_HEIGHT, ROW_HEIGHT);
 
-  const todayStr = new Date().toISOString().slice(0, 10);
+  const todayStr = todayLocal();
   const todayIdx = daysBetweenDates(rangeStart, todayStr);
 
   const barsByTaskId = useMemo(() => {

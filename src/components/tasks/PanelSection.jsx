@@ -1,10 +1,14 @@
-import { useState, useEffect, useCallback, useRef } from 'react';
+import { lazy, useState, useEffect, useCallback, useRef } from 'react';
 import { supabase } from '../../lib/supabaseClient';
 import { isImageFile, fileIcon, ATTACHMENT_ACCEPT } from '../../utils/files';
 import { useToast } from '../Toast';
 import Spinner from '../Spinner';
-import DiagramModal from './DiagramModal';
+const DiagramModal = lazy(() => import('./DiagramModal'));
 import RichTextEditor from '../RichTextEditor';
+import { showAlert } from '../../utils/dialog';
+import { uploadProjectFile } from '../../utils/storage';
+import { StorageImage, StorageLink } from '../StorageFile';
+import ModalSuspense from '../ModalSuspense';
 
 export default function PanelSection({ projectId }) {
   const showToast = useToast();
@@ -20,7 +24,7 @@ export default function PanelSection({ projectId }) {
   const load = useCallback(async () => {
     const { data, error } = await supabase
       .from('panel_items').select('*').eq('project_id', projectId).is('deleted_at', null).order('created_at', { ascending: true });
-    if (error) { alert('Erro ao carregar o painel: ' + error.message); setLoading(false); return; }
+    if (error) { showAlert('Erro ao carregar o painel: ' + error.message); setLoading(false); return; }
     setItems(data);
     setLoading(false);
   }, [projectId]);
@@ -56,7 +60,7 @@ export default function PanelSection({ projectId }) {
       project_id: projectId, type: 'nota', note_text: '', note_color: '#fef08a',
       pos_x: pos.x, pos_y: pos.y, width: 280, height: 200, z_index: nextZIndex(),
     });
-    if (error) { alert('Erro ao criar nota: ' + error.message); return; }
+    if (error) { showAlert('Erro ao criar nota: ' + error.message); return; }
     showToast('Nota criada');
     load();
   }
@@ -71,23 +75,21 @@ export default function PanelSection({ projectId }) {
     e.target.value = '';
     if (!file) return;
     const pos = nextDefaultPosition();
-    const ext = file.name.split('.').pop();
-    const path = `panel/${projectId}/${Date.now()}.${ext}`;
-    const { error: uploadError } = await supabase.storage.from('attachments').upload(path, file);
-    if (uploadError) { alert('Erro ao enviar arquivo: ' + uploadError.message); return; }
-    const { data: urlData } = supabase.storage.from('attachments').getPublicUrl(path);
+    let uploaded;
+    try { uploaded = await uploadProjectFile('panel', projectId, file); }
+    catch (uploadError) { showAlert('Erro ao enviar arquivo: ' + uploadError.message); return; }
     const { error } = await supabase.from('panel_items').insert({
-      project_id: projectId, type: 'imagem', attachment_url: urlData.publicUrl, attachment_name: file.name,
+      project_id: projectId, type: 'imagem', attachment_url: uploaded.file_url, attachment_name: file.name,
       pos_x: pos.x, pos_y: pos.y, width: 280, height: 200, z_index: nextZIndex(),
     });
-    if (error) { alert('Erro ao criar item: ' + error.message); return; }
+    if (error) { showAlert('Erro ao criar item: ' + error.message); return; }
     showToast('Arquivo adicionado');
     load();
   }
 
   async function deleteItem(item) {
     const { error } = await supabase.from('panel_items').update({ deleted_at: new Date().toISOString() }).eq('id', item.id);
-    if (error) { alert('Erro ao excluir: ' + error.message); return; }
+    if (error) { showAlert('Erro ao excluir: ' + error.message); return; }
     setItems(prev => prev.filter(i => i.id !== item.id));
     showToast('Item removido do painel', {
       actionLabel: 'Desfazer',
@@ -169,13 +171,13 @@ export default function PanelSection({ projectId }) {
     const newZ = nextZIndex();
     setItems(prev => prev.map(i => i.id === item.id ? { ...i, z_index: newZ } : i));
     const { error } = await supabase.from('panel_items').update({ z_index: newZ }).eq('id', item.id);
-    if (error) alert('Erro ao trazer para frente: ' + error.message);
+    if (error) showAlert('Erro ao trazer para frente: ' + error.message);
   }
   async function sendToBack(item) {
     const minZ = items.length ? Math.min(...items.map(i => i.z_index ?? 0)) - 1 : 0;
     setItems(prev => prev.map(i => i.id === item.id ? { ...i, z_index: minZ } : i));
     const { error } = await supabase.from('panel_items').update({ z_index: minZ }).eq('id', item.id);
-    if (error) alert('Erro ao enviar para trás: ' + error.message);
+    if (error) showAlert('Erro ao enviar para trás: ' + error.message);
   }
 
   function updateLocalNote(id, html) {
@@ -184,7 +186,7 @@ export default function PanelSection({ projectId }) {
   async function persistNoteHtml(item, html) {
     updateLocalNote(item.id, html);
     const { error } = await supabase.from('panel_items').update({ note_text: html }).eq('id', item.id);
-    if (error) alert('Erro ao salvar nota: ' + error.message);
+    if (error) showAlert('Erro ao salvar nota: ' + error.message);
   }
 
   return (
@@ -277,13 +279,13 @@ export default function PanelSection({ projectId }) {
                   {item.type === 'imagem' && (
                     isImageFile(item.attachment_name) ? (
                       <div className="panel-item-body no-pad">
-                        <img className="panel-image" src={item.attachment_url} alt="" />
+                        <StorageImage className="panel-image" src={item.attachment_url} />
                       </div>
                     ) : (
-                      <a className="panel-file-body" href={item.attachment_url} target="_blank" rel="noreferrer">
+                      <StorageLink className="panel-file-body" href={item.attachment_url}>
                         <span className="panel-file-icon">{fileIcon(item.attachment_name)}</span>
                         <span className="panel-file-name">{item.attachment_name || 'Arquivo'}</span>
-                      </a>
+                      </StorageLink>
                     )
                   )}
 
@@ -301,7 +303,7 @@ export default function PanelSection({ projectId }) {
       )}
 
       {diagramModalOpen && (
-        <DiagramModal
+        <ModalSuspense><DiagramModal
           projectId={projectId}
           diagram={activeDiagram}
           posX={pendingPos.x}
@@ -309,7 +311,7 @@ export default function PanelSection({ projectId }) {
           zIndex={pendingZ}
           onClose={() => setDiagramModalOpen(false)}
           onSaved={load}
-        />
+        /></ModalSuspense>
       )}
     </div>
   );

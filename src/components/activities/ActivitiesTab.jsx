@@ -1,35 +1,36 @@
-import { useState, useEffect, useCallback } from 'react';
+import { lazy, useState, useEffect, useCallback } from 'react';
 import { supabase } from '../../lib/supabaseClient';
 import { ACTIVITY_TAG_LABEL, COMPLEXITY_LABEL } from '../../constants';
 import { formatDate } from '../../utils/format';
 import { isImageFile, fileIcon } from '../../utils/files';
 import { exportMeetingsPdf } from '../../utils/exportPdf';
-import ActivityModal from './ActivityModal';
+import { formatHours } from '../../utils/resources';
+const ActivityModal = lazy(() => import('./ActivityModal'));
 import Spinner from '../Spinner';
 import { useToast } from '../Toast';
+import { StorageImage, StorageLink } from '../StorageFile';
+import ModalSuspense from '../ModalSuspense';
 
 function renderAttachmentsPreview(attachments) {
   if (!attachments || attachments.length === 0) return null;
   if (attachments.length === 1) {
     const att = attachments[0];
     return isImageFile(att.file_name) ? (
-      <img className="activity-card-thumb" src={att.file_url} alt="" />
+      <StorageImage className="activity-card-thumb" src={att.file_url} />
     ) : (
-      <a
+      <StorageLink
         className="attachment-chip"
         href={att.file_url}
-        target="_blank"
-        rel="noreferrer"
         onClick={e => e.stopPropagation()}
       >
         {fileIcon(att.file_name)} {att.file_name}
-      </a>
+      </StorageLink>
     );
   }
   return <span className="attachment-chip attachment-chip-count">📎 {attachments.length} anexos</span>;
 }
 
-export default function ActivitiesTab({ projectId, projectName, onActivityConvertedToTask, onDataChanged, onTaskCreatedElsewhere }) {
+export default function ActivitiesTab({ projectId, projectName, currentUserId, onActivityConvertedToTask, onDataChanged, onTaskCreatedElsewhere }) {
   const showToast = useToast();
   const [activities, setActivities] = useState([]);
   const [loading, setLoading] = useState(true);
@@ -92,7 +93,7 @@ export default function ActivitiesTab({ projectId, projectName, onActivityConver
               <span className={'tag ' + a.type}>{ACTIVITY_TAG_LABEL[a.type]}</span>
               {a.priority === 'urgente' && <span className="priority-tag">Urgente</span>}
               {a.complexity && <span className={'complexity-tag ' + a.complexity}>{COMPLEXITY_LABEL[a.complexity]}</span>}
-              <small> · {a.person_name} · {formatDate(a.activity_date)}{a.status ? ' · status: ' + a.status : ''}</small>
+              <small> · {a.person_name} · {formatDate(a.activity_date)}{a.duration_hours ? ' · ' + formatHours(a.duration_hours) : ''}{a.status ? ' · status: ' + a.status : ''}</small>
               {a.title && <strong className="activity-card-title">{a.title}</strong>}
               {renderAttachmentsPreview(a.attachments)}
               <p>{a.description}</p>
@@ -102,14 +103,15 @@ export default function ActivitiesTab({ projectId, projectName, onActivityConver
       )}
 
       {modalOpen && (
-        <ActivityModal
+        <ModalSuspense><ActivityModal
           projectId={projectId}
           activity={editingActivity}
+          currentUserId={currentUserId}
           onClose={() => setModalOpen(false)}
           onSaved={handleSaved}
           onDataChanged={onDataChanged}
           onTaskCreatedElsewhere={onTaskCreatedElsewhere}
-        />
+        /></ModalSuspense>
       )}
     </div>
   );

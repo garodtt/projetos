@@ -4,6 +4,9 @@ import { useToast } from '../Toast';
 import ResourcePicker from '../ResourcePicker';
 import AttachmentsField from '../AttachmentsField';
 import { computeEndDateWithCalendar, resolveBusinessDayChoice, snapToNextBusinessDay } from '../../utils/businessDays';
+import { todayLocal } from '../../utils/format';
+import { showAlert } from '../../utils/dialog';
+import { uploadProjectFile } from '../../utils/storage';
 
 const DURATION_UNITS = [
   { value: 'horas', label: 'Horas' },
@@ -21,13 +24,14 @@ export default function NewScheduleTaskModal({ projectId, nextPosition, calendar
   const [newChecklistItem, setNewChecklistItem] = useState('');
   const [attachments, setAttachments] = useState([]);
   const [uploadingAttachment, setUploadingAttachment] = useState(false);
-  const [startDate, setStartDate] = useState(() => snapToNextBusinessDay(new Date().toISOString().slice(0, 10), calendar));
+  const [startDate, setStartDate] = useState(() => snapToNextBusinessDay(todayLocal(), calendar));
   const [durationValue, setDurationValue] = useState(1);
   const [durationUnit, setDurationUnit] = useState('dias');
   const [dailyHoursOverride, setDailyHoursOverride] = useState('');
   const [assigneeId, setAssigneeId] = useState('');
   const [userOptions, setUserOptions] = useState([]);
   const [assignments, setAssignments] = useState([]);
+  const [estimatedHours, setEstimatedHours] = useState('');
   const [saving, setSaving] = useState(false);
 
   function addChecklistItem() {
@@ -45,13 +49,14 @@ export default function NewScheduleTaskModal({ projectId, nextPosition, calendar
 
   async function handleAddAttachment(file) {
     setUploadingAttachment(true);
-    const ext = file.name.split('.').pop();
-    const path = `tasks/${projectId}/${Date.now()}.${ext}`;
-    const { error: uploadError } = await supabase.storage.from('attachments').upload(path, file);
-    setUploadingAttachment(false);
-    if (uploadError) { alert('Erro ao enviar arquivo: ' + uploadError.message); return; }
-    const { data: urlData } = supabase.storage.from('attachments').getPublicUrl(path);
-    setAttachments(prev => [...prev, { id: path, file_url: urlData.publicUrl, file_name: file.name }]);
+    try {
+      const uploaded = await uploadProjectFile('tasks', projectId, file);
+      setAttachments(prev => [...prev, { id: uploaded.file_url, ...uploaded }]);
+    } catch (uploadError) {
+      showAlert('Erro ao enviar arquivo: ' + uploadError.message);
+    } finally {
+      setUploadingAttachment(false);
+    }
   }
   function handleRemoveAttachment(att) {
     setAttachments(prev => prev.filter(a => a.id !== att.id));
@@ -64,43 +69,40 @@ export default function NewScheduleTaskModal({ projectId, nextPosition, calendar
     });
   }, [projectId]);
 
-  function handleStartDateChange(value) {
-    setStartDate(resolveBusinessDayChoice(value, calendar));
+  async function handleStartDateChange(value) {
+    setStartDate(value);
+    setStartDate(await resolveBusinessDayChoice(value, calendar));
   }
 
   async function handleCreate() {
     const finalName = name.trim() || 'Nova tarefa';
     const finalRequester = requester.trim();
-    if (!finalRequester) { alert('Informe quem solicitou.'); return; }
-    if (!assignments.length) { alert('Selecione ao menos um recurso.'); return; }
+    if (!finalRequester) { showAlert('Informe quem solicitou.'); return; }
+    if (!assignments.length) { showAlert('Selecione ao menos um recurso.'); return; }
+    const hoursNumber = Number(estimatedHours);
+    if (!estimatedHours || !Number.isFinite(hoursNumber) || hoursNumber <= 0) {
+      showAlert('Informe as horas da tarefa (quanto cada recurso vai registrar no projeto ao concluir).');
+      return;
+    }
 
     setSaving(true);
     const endDate = computeEndDateWithCalendar(startDate, durationValue, durationUnit, calendar, dailyHoursOverride);
 
-    const { data: task, error } = await supabase.from('schedule_tasks').insert({
-      project_id: projectId, name: finalName, level: 0, position: nextPosition,
-      duration_value: durationValue, duration_unit: durationUnit,
-      start_date: startDate, end_date: endDate, assignee_id: assigneeId || null,
-      daily_hours_override: durationUnit === 'horas' && dailyHoursOverride ? Number(dailyHoursOverride) : null,
-      requester_name: finalRequester, description: description.trim(), priority, checklist,
-    }).select().single();
-    if (error) { setSaving(false); alert('Erro ao criar tarefa: ' + error.message); return; }
-
-    const rows = assignments.map(a => ({ task_id: task.id, resource_id: a.resource_id }));
-    const { error: resError } = await supabase.from('schedule_task_resources').insert(rows);
-    if (resError) { setSaving(false); alert('Tarefa criada, mas houve um erro ao salvar os recursos: ' + resError.message); }
-
-    // O card em Tarefas já nasceu sozinho (gatilho no banco) com esses
-    // mesmos dados — só falta ligar os anexos a ele, já que anexo é uma
-    // tabela à parte e precisa do id do card, que só existe agora.
-    if (attachments.length) {
-      const { data: linkedCard } = await supabase.from('versions').select('id').eq('schedule_task_id', task.id).single();
-      if (linkedCard) {
-        const attRows = attachments.map(a => ({ project_id: projectId, version_id: linkedCard.id, file_url: a.file_url, file_name: a.file_name }));
-        const { error: attError } = await supabase.from('attachments').insert(attRows);
-        if (attError) alert('Tarefa criada, mas houve um erro ao salvar os anexos: ' + attError.message);
-      }
-    }
+    // Tarefa + recursos + anexos (no card vinculado, que o banco cria
+    // sozinho) numa única chamada: se algo falhar, nada fica pela metade.
+    const { error } = await supabase.rpc('create_schedule_task', {
+      p_task: {
+        project_id: projectId, name: finalName, level: 0, position: nextPosition,
+        duration_value: durationValue, duration_unit: durationUnit,
+        start_date: startDate, end_date: endDate, assignee_id: assigneeId || null,
+        daily_hours_override: durationUnit === 'horas' && dailyHoursOverride ? Number(dailyHoursOverride) : null,
+        requester_name: finalRequester, description: description.trim(), priority, checklist,
+        estimated_hours: hoursNumber,
+      },
+      p_resources: assignments.map(a => ({ resource_id: a.resource_id, hours: a.hours ?? null })),
+      p_attachments: attachments.map(a => ({ file_url: a.file_url, file_name: a.file_name })),
+    });
+    if (error) { setSaving(false); showAlert('Erro ao criar tarefa: ' + error.message); return; }
 
     setSaving(false);
     showToast('Tarefa criada');
@@ -163,11 +165,25 @@ export default function NewScheduleTaskModal({ projectId, nextPosition, calendar
           {userOptions.map(u => <option key={u.id} value={u.id}>{u.email}</option>)}
         </select>
 
+        <label>Horas da tarefa (obrigatório)</label>
+        <input
+          type="number" min="0.5" step="0.5"
+          value={estimatedHours}
+          onChange={e => setEstimatedHours(e.target.value)}
+          placeholder="Ex: 8"
+        />
+        <p className="field-hint">
+          Quando a tarefa for concluída, cada recurso alocado recebe essas horas no projeto (dá pra ajustar por pessoa abaixo).
+        </p>
+
         <label>Recursos (obrigatório)</label>
         <ResourcePicker
+          projectId={projectId}
           assignments={assignments}
           onChange={setAssignments}
           minRequired={0}
+          showHours
+          defaultHours={estimatedHours || null}
         />
 
         <label>Checklist (opcional)</label>

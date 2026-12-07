@@ -27,6 +27,9 @@ export default function ScheduleTaskTable({
   onColorChange,
   onEditChecklist,
   onAssigneeChange,
+  onEstimatedHoursChange,
+  onEstimatedHoursBlur,
+  onToggleCompleted,
   userOptions,
   onEditResources,
   onActualStartChange,
@@ -44,8 +47,10 @@ export default function ScheduleTaskTable({
       <thead>
         <tr>
           <th>ID</th>
+          <th title="Concluída">✓</th>
           <th>Nome da Tarefa</th>
           <th>Duração</th>
+          <th title="Horas que cada recurso recebe no projeto ao concluir">Horas</th>
           <th>Início</th>
           <th>Término</th>
           {showActual && <th>Início Real</th>}
@@ -63,8 +68,16 @@ export default function ScheduleTaskTable({
           const hasChildren = hasChildrenByTaskId[task.id];
           const isCollapsed = collapsedIds.has(task.id);
           return (
-            <tr key={task.id}>
+            <tr key={task.id} className={task.completed_at ? 'schedule-row-completed' : ''}>
               <td className="schedule-id-cell">{displayNumberByTaskId[task.id]}</td>
+              <td className="schedule-done-cell">
+                <input
+                  type="checkbox"
+                  checked={Boolean(task.completed_at)}
+                  onChange={() => onToggleCompleted(task)}
+                  title={task.completed_at ? 'Concluída em ' + formatDate(task.completed_at.slice(0, 10)) + ' — clique pra reabrir' : 'Marcar como concluída (lança as horas)'}
+                />
+              </td>
               <td className="schedule-name-cell">
                 <div className="schedule-name-inner" style={{ paddingLeft: (task.level || 0) * 20 }}>
                   {hasChildren ? (
@@ -111,6 +124,17 @@ export default function ScheduleTaskTable({
                     </button>
                   )}
                 </div>
+              </td>
+              <td>
+                <input
+                  className="schedule-hours-input"
+                  type="number"
+                  min="0"
+                  step="0.5"
+                  value={task.estimated_hours ?? 0}
+                  onChange={e => onEstimatedHoursChange(task, e.target.value)}
+                  onBlur={() => onEstimatedHoursBlur(task)}
+                />
               </td>
               <td>
                 <input type="date" value={task.start_date} onChange={e => onStartDateChange(task, e.target.value)} />

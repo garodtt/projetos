@@ -5,6 +5,8 @@ import CombinedScheduleTable from './CombinedScheduleTable';
 import Spinner from '../Spinner';
 import { computeDateRange } from '../../utils/schedule';
 import { fetchScheduleCalendar } from '../../utils/businessDays';
+import { resourceLabel } from '../../utils/resources';
+import { showAlert } from '../../utils/dialog';
 
 const PROJECT_COLOR_PALETTE = ['#60a5fa', '#34d399', '#f97316', '#a78bfa', '#f472b6', '#facc15', '#22d3ee', '#fb7185'];
 
@@ -26,7 +28,7 @@ export default function CombinedScheduleView({ scope, onOpenProject }) {
       query,
       fetchScheduleCalendar(),
     ]);
-    if (projErr) { alert('Erro ao carregar projetos: ' + projErr.message); setLoading(false); return; }
+    if (projErr) { showAlert('Erro ao carregar projetos: ' + projErr.message); setLoading(false); return; }
     setCalendar(calendarData);
 
     const projectIds = projectsData.map(p => p.id);
@@ -37,9 +39,12 @@ export default function CombinedScheduleView({ scope, onOpenProject }) {
 
     const [tasksRes, depsRes] = await Promise.all([
       supabase.from('schedule_tasks').select('*').in('project_id', projectIds).is('deleted_at', null).order('position', { ascending: true }),
-      supabase.from('schedule_dependencies').select('*'),
+      // Só as dependências cujas tarefas são destes projetos (antes baixava a tabela inteira).
+      supabase.from('schedule_dependencies')
+        .select('*, schedule_tasks!schedule_dependencies_task_id_fkey!inner(project_id)')
+        .in('schedule_tasks.project_id', projectIds),
     ]);
-    if (tasksRes.error) { alert('Erro ao carregar cronogramas: ' + tasksRes.error.message); setLoading(false); return; }
+    if (tasksRes.error) { showAlert('Erro ao carregar cronogramas: ' + tasksRes.error.message); setLoading(false); return; }
 
     const taskIds = new Set(tasksRes.data.map(t => t.id));
     setProjects(projectsData);
@@ -48,12 +53,12 @@ export default function CombinedScheduleView({ scope, onOpenProject }) {
 
     if (tasksRes.data.length) {
       const { data: resRows, error: resError } = await supabase
-        .from('schedule_task_resources').select('task_id, resources(name)')
+        .from('schedule_task_resources').select('task_id, resources(name, work_areas(name))')
         .in('task_id', tasksRes.data.map(t => t.id));
       if (!resError) {
         const summary = {};
         (resRows || []).forEach(r => {
-          const label = r.resources?.name || '(recurso)';
+          const label = resourceLabel(r.resources);
           summary[r.task_id] = summary[r.task_id] ? summary[r.task_id] + ', ' + label : label;
         });
         setResourceSummaryByTaskId(summary);

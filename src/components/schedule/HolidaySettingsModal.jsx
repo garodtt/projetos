@@ -3,8 +3,11 @@ import { supabase } from '../../lib/supabaseClient';
 import { useToast } from '../Toast';
 import Spinner from '../Spinner';
 import { fetchScheduleCalendar, recalculateAllScheduleEndDates, findDateOrderViolations } from '../../utils/businessDays';
+import { showAlert } from '../../utils/dialog';
+import { useCurrentUser } from '../../lib/currentUser';
 
 export default function HolidaySettingsModal({ onClose, onSaved }) {
+  const { isManager } = useCurrentUser();
   const showToast = useToast();
   const [settings, setSettings] = useState(null);
   const [holidays, setHolidays] = useState([]);
@@ -17,7 +20,7 @@ export default function HolidaySettingsModal({ onClose, onSaved }) {
       supabase.from('schedule_settings').select('*').eq('id', 1).single(),
       supabase.from('holidays').select('*').order('date', { ascending: true }),
     ]);
-    if (settingsRes.error) { alert('Erro ao carregar configurações: ' + settingsRes.error.message); setLoading(false); return; }
+    if (settingsRes.error) { showAlert('Erro ao carregar configurações: ' + settingsRes.error.message); setLoading(false); return; }
     setSettings(settingsRes.data);
     setHolidays(holidaysRes.data || []);
     setLoading(false);
@@ -39,7 +42,7 @@ export default function HolidaySettingsModal({ onClose, onSaved }) {
       msg += `\n\n⚠ ${violations.length} tarefa(s) agora começam antes do término (+ atraso) de alguma predecessora e podem precisar de ajuste manual:\n${preview}`
         + (violations.length > 8 ? `\n… e mais ${violations.length - 8}.` : '');
     }
-    alert(msg);
+    showAlert(msg);
   }
 
   async function saveSettings() {
@@ -50,16 +53,16 @@ export default function HolidaySettingsModal({ onClose, onSaved }) {
       use_national_holidays: settings.use_national_holidays,
       updated_at: new Date().toISOString(),
     }).eq('id', 1);
-    if (error) { alert('Erro ao salvar: ' + error.message); return; }
+    if (error) { showAlert('Erro ao salvar: ' + error.message); return; }
     showToast('Configurações salvas');
     onSaved();
     await recalculateAndReport();
   }
 
   async function addHoliday() {
-    if (!newDate || !newLabel.trim()) { alert('Preencha data e nome do feriado.'); return; }
+    if (!newDate || !newLabel.trim()) { showAlert('Preencha data e nome do feriado.'); return; }
     const { error } = await supabase.from('holidays').insert({ date: newDate, label: newLabel.trim() });
-    if (error) { alert('Erro ao adicionar feriado: ' + error.message); return; }
+    if (error) { showAlert('Erro ao adicionar feriado: ' + error.message); return; }
     setNewDate(''); setNewLabel('');
     load();
     onSaved();
@@ -68,7 +71,7 @@ export default function HolidaySettingsModal({ onClose, onSaved }) {
 
   async function removeHoliday(holiday) {
     const { error } = await supabase.from('holidays').delete().eq('id', holiday.id);
-    if (error) { alert('Erro ao remover feriado: ' + error.message); return; }
+    if (error) { showAlert('Erro ao remover feriado: ' + error.message); return; }
     load();
     onSaved();
     await recalculateAndReport();
@@ -84,7 +87,10 @@ export default function HolidaySettingsModal({ onClose, onSaved }) {
         <h3>Calendário e dias úteis</h3>
         <p className="version-column-hint">
           As regras abaixo valem para <strong>todas</strong> as tarefas de <strong>todos os projetos</strong>, incluindo tarefas com duração em Horas, Dias ou Semanas.
+          {!isManager && <> <strong>Só admin ou coordenador pode alterar.</strong></>}
         </p>
+
+        <fieldset className="plain-fieldset" disabled={!isManager}>
 
         <label className="checkbox-row">
           <input type="checkbox" checked={settings.saturday_is_business_day} onChange={e => setSettings(s => ({ ...s, saturday_is_business_day: e.target.checked }))} />
@@ -123,6 +129,7 @@ export default function HolidaySettingsModal({ onClose, onSaved }) {
           </div>
         </div>
         <button className="secondary small" onClick={addHoliday}>+ Adicionar feriado</button>
+        </fieldset>
 
         {holidays.length === 0 ? (
           <p className="empty-state">Nenhum feriado personalizado cadastrado.</p>
@@ -131,7 +138,7 @@ export default function HolidaySettingsModal({ onClose, onSaved }) {
             {holidays.map(h => (
               <div key={h.id} className="trash-row">
                 <div className="trash-row-info"><strong>{h.label}</strong><small>{h.date.split('-').reverse().join('/')}</small></div>
-                <button className="icon-btn delete-col" onClick={() => removeHoliday(h)}>✕</button>
+                {isManager && <button className="icon-btn delete-col" onClick={() => removeHoliday(h)}>✕</button>}
               </div>
             ))}
           </div>

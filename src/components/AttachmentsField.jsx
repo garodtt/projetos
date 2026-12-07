@@ -1,5 +1,6 @@
 import { useRef } from 'react';
 import { isImageFile, fileIcon, ATTACHMENT_ACCEPT } from '../utils/files';
+import { StorageImage, StorageLink } from './StorageFile';
 
 export default function AttachmentsField({ attachments, uploading, onAdd, onRemove }) {
   const fileInputRef = useRef(null);
@@ -20,13 +21,13 @@ export default function AttachmentsField({ attachments, uploading, onAdd, onRemo
           {attachments.map(att => (
             <div key={att.id} className="attachment-row">
               {isImageFile(att.file_name) ? (
-                <img className="attachment-row-thumb" src={att.file_url} alt="" />
+                <StorageImage className="attachment-row-thumb" src={att.file_url} />
               ) : (
                 <span className="attachment-row-icon">{fileIcon(att.file_name)}</span>
               )}
-              <a className="attachment-row-name" href={att.file_url} target="_blank" rel="noreferrer">
+              <StorageLink className="attachment-row-name" href={att.file_url}>
                 {att.file_name}
-              </a>
+              </StorageLink>
               <button type="button" className="icon-btn" onClick={() => onRemove(att)} aria-label="Remover anexo">✕</button>
             </div>
           ))}

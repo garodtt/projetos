@@ -5,16 +5,17 @@ import TextPromptModal from './TextPromptModal';
 import ProjectPickerModal from './ProjectPickerModal';
 import {
   FolderIcon, CalendarIcon, SearchIcon, TrashIcon, UsersIcon, AlertTriangleIcon,
-  SettingsIcon, XIcon, ArchiveIcon, UserCircleIcon, PlusIcon, CheckSquareIcon,
-  ChevronIcon, LogOutIcon,
+  SettingsIcon, ArchiveIcon, UserCircleIcon, PlusIcon, CheckSquareIcon,
+  ChevronIcon, LogOutIcon, ClockIcon,
 } from './icons/Icons';
+import { showAlert } from '../utils/dialog';
 
 const COLLAPSED_KEY = 'gp_sidebar_collapsed';
 
 export default function Sidebar({
   projects, loading, pendingCounts, projectProgress, currentProjectId, onSelect, onNewProject,
   onOpenGlobalSchedule, onOpenFolderSchedule, isGlobalScheduleActive, activeFolderScheduleId,
-  onOpenSearch, onOpenTrash, onOpenArchived, onOpenResources, onOpenConflicts,
+  onOpenSearch, onOpenTrash, onOpenArchived, onOpenResources, onOpenConflicts, onOpenTeamHours,
   resourceConflictProjectIds, isAdmin, onOpenAdminPanel, canSeeCompletions, onOpenCompletions, userEmail, onLogout, onOpenMyAccount,
 }) {
   const showToast = useToast();
@@ -36,7 +37,7 @@ export default function Sidebar({
 
   const loadFolders = useCallback(async () => {
     const { data, error } = await supabase.from('folders').select('*').is('deleted_at', null).order('created_at', { ascending: false });
-    if (error) { alert('Erro ao carregar pastas: ' + error.message); return; }
+    if (error) { showAlert('Erro ao carregar pastas: ' + error.message); return; }
     setFolders(data);
   }, []);
 
@@ -51,7 +52,7 @@ export default function Sidebar({
       onConfirm: async (value) => {
         setTextPromptConfig(null);
         const { error } = await supabase.from('folders').insert({ name: value });
-        if (error) { alert('Erro ao criar pasta: ' + error.message); return; }
+        if (error) { showAlert('Erro ao criar pasta: ' + error.message); return; }
         showToast('Pasta criada');
         loadFolders();
       },
@@ -67,7 +68,7 @@ export default function Sidebar({
       onConfirm: async (value) => {
         setTextPromptConfig(null);
         const { error } = await supabase.from('folders').update({ name: value }).eq('id', folder.id);
-        if (error) { alert('Erro ao renomear pasta: ' + error.message); return; }
+        if (error) { showAlert('Erro ao renomear pasta: ' + error.message); return; }
         showToast('Pasta renomeada');
         loadFolders();
       },
@@ -76,9 +77,9 @@ export default function Sidebar({
 
   async function deleteFolder(folder) {
     const hasProjects = projects.some(p => p.folder_id === folder.id);
-    if (hasProjects) { alert('Mova os projetos pra fora dessa pasta antes de excluí-la.'); return; }
+    if (hasProjects) { showAlert('Mova os projetos pra fora dessa pasta antes de excluí-la.'); return; }
     const { error } = await supabase.from('folders').update({ deleted_at: new Date().toISOString() }).eq('id', folder.id);
-    if (error) { alert('Erro ao excluir pasta: ' + error.message); return; }
+    if (error) { showAlert('Erro ao excluir pasta: ' + error.message); return; }
     showToast('Pasta excluída', {
       actionLabel: 'Desfazer',
       onAction: async () => {
@@ -155,6 +156,7 @@ export default function Sidebar({
         <button className="sidebar-icon-btn" onClick={onOpenSearch} title="Buscar" aria-label="Buscar"><SearchIcon width={17} height={17} /></button>
         <button className="sidebar-icon-btn" onClick={onOpenTrash} title="Lixeira" aria-label="Lixeira"><TrashIcon width={17} height={17} /></button>
         <button className="sidebar-icon-btn" onClick={onOpenResources} title="Recursos" aria-label="Recursos"><UsersIcon width={17} height={17} /></button>
+        <button className="sidebar-icon-btn" onClick={onOpenTeamHours} title="Horas da equipe" aria-label="Horas da equipe"><ClockIcon width={17} height={17} /></button>
         <button className="sidebar-icon-btn" onClick={onOpenConflicts} title="Conflitos" aria-label="Conflitos"><AlertTriangleIcon width={17} height={17} /></button>
         {isAdmin && (
           <button className="sidebar-icon-btn" onClick={onOpenAdminPanel} title="Administração" aria-label="Administração"><SettingsIcon width={17} height={17} /></button>
@@ -198,6 +200,10 @@ export default function Sidebar({
           <CalendarIcon width={14} height={14} /> Cronograma Geral
         </button>
 
+        <button className="sidebar-icon-row-btn sidebar-schedule-general-btn" onClick={onOpenTeamHours}>
+          <ClockIcon width={14} height={14} /> Horas da equipe
+        </button>
+
         <button type="button" className="sidebar-tools-toggle" onClick={() => setToolsOpen(o => !o)}>
           {toolsOpen ? '▾' : '▸'} Mais opções
         </button>
@@ -205,7 +211,7 @@ export default function Sidebar({
           <div className="sidebar-utility-list">
             <button className="sidebar-utility-btn" onClick={onOpenSearch}><SearchIcon width={14} height={14} /> Buscar</button>
             <button className="sidebar-utility-btn" onClick={onOpenTrash}><TrashIcon width={14} height={14} /> Lixeira</button>
-            <button className="sidebar-utility-btn" onClick={onOpenResources}><UsersIcon width={14} height={14} /> Recursos</button>
+            <button className="sidebar-utility-btn" onClick={onOpenResources}><UsersIcon width={14} height={14} /> Recursos (pessoas)</button>
             <button className="sidebar-utility-btn" onClick={onOpenConflicts}><AlertTriangleIcon width={14} height={14} /> Conflitos</button>
             {isAdmin && (
               <button className="sidebar-utility-btn" onClick={onOpenAdminPanel}><SettingsIcon width={14} height={14} /> Administração</button>
