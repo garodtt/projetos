@@ -1,4 +1,4 @@
-import { useMemo } from 'react';
+import { useMemo, useRef, useEffect } from 'react';
 import {
   addDaysToDate,
   daysBetweenDates,
@@ -116,6 +116,26 @@ export default function GanttChart({ tasks, dependencies, viewMode, rangeStart, 
   const todayStr = todayLocal();
   const todayIdx = daysBetweenDates(rangeStart, todayStr);
 
+  // Abre já mostrando a semana de hoje (com uns dias antes pra contexto),
+  // em vez do começo do projeto. A aba pode montar escondida (largura 0),
+  // então espera o painel ganhar largura de verdade; refaz ao trocar o zoom.
+  const paneRef = useRef(null);
+  const scrolledKeyRef = useRef(null);
+  useEffect(() => {
+    const pane = paneRef.current;
+    if (!pane || todayIdx < 0 || todayIdx > totalDays) return undefined;
+    const key = viewMode + '|' + rangeStart + '|' + totalDays;
+    function tryScroll() {
+      if (scrolledKeyRef.current === key || pane.clientWidth === 0) return;
+      pane.scrollLeft = Math.max(0, todayIdx * dayWidth - pane.clientWidth * 0.25);
+      scrolledKeyRef.current = key;
+    }
+    tryScroll();
+    const ro = new ResizeObserver(tryScroll);
+    ro.observe(pane);
+    return () => ro.disconnect();
+  }, [viewMode, rangeStart, totalDays, dayWidth, todayIdx]);
+
   const barsByTaskId = useMemo(() => {
     const map = {};
     tasks.forEach((t, idx) => {
@@ -135,7 +155,7 @@ export default function GanttChart({ tasks, dependencies, viewMode, rangeStart, 
   }, [tasks, rangeStart, dayWidth]);
 
   return (
-    <div className="gantt-chart-pane">
+    <div className="gantt-chart-pane" ref={paneRef}>
       <div className="gantt-chart-inner" style={{ width: totalWidth }}>
         <div className="gantt-chart-header" style={{ width: totalWidth, height: HEADER_HEIGHT }}>
           <div className="gantt-header-row" style={{ top: 0, height: TOP_ROW_HEIGHT }}>

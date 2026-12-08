@@ -22,6 +22,8 @@ const CompletionsModal = lazy(() => import('./components/CompletionsModal'));
 const TeamHoursModal = lazy(() => import('./components/TeamHoursModal'));
 const MyAccountModal = lazy(() => import('./components/MyAccountModal'));
 const CombinedScheduleView = lazy(() => import('./components/schedule/CombinedScheduleView'));
+const HomeDashboard = lazy(() => import('./components/HomeDashboard'));
+const HelpCenterModal = lazy(() => import('./components/HelpCenterModal'));
 
 import { computeAllConflicts } from './utils/resources';
 import { showAlert } from './utils/dialog';
@@ -66,10 +68,11 @@ export default function App() {
   const [myAccountOpen, setMyAccountOpen] = useState(false);
   const [completionsOpen, setCompletionsOpen] = useState(false);
   const [teamHoursOpen, setTeamHoursOpen] = useState(false);
+  const [helpTopic, setHelpTopic] = useState(null);
   const [currentUserRole, setCurrentUserRole] = useState(null);
 
   const [mainView, setMainView] = useState(() => {
-    try { return localStorage.getItem(MAIN_VIEW_KEY) || 'projectTabs'; } catch { return 'projectTabs'; }
+    try { return localStorage.getItem(MAIN_VIEW_KEY) || 'home'; } catch { return 'home'; }
   });
   const [combinedScope, setCombinedScope] = useState(() => readJSON(COMBINED_SCOPE_KEY, null));
   const [globalTaskRefreshTick, setGlobalTaskRefreshTick] = useState(0);
@@ -138,6 +141,52 @@ export default function App() {
     else localStorage.removeItem(ACTIVE_TAB_KEY);
   }, [activeProjectId]);
   useEffect(() => { localStorage.setItem(MAIN_VIEW_KEY, mainView); }, [mainView]);
+
+  // Tour guiado (carregado só quando usado) e central de ajuda.
+  const isManagerRole = currentUserRole === 'admin' || currentUserRole === 'coordenador';
+  const startTour = useCallback(async (kind = 'geral') => {
+    setHelpTopic(null);
+    if (kind === 'geral') setMainView('home');
+    if (kind === 'projeto' && !openProjectIds.length) {
+      const first = projects.find(p => !p.is_archived);
+      if (first) { setMainView('projectTabs'); setOpenProjectIds([first.id]); setActiveProjectId(first.id); }
+    } else if (kind === 'projeto') {
+      setMainView('projectTabs');
+    }
+    const { startGuidedTour } = await import('./tour/tour');
+    setTimeout(() => startGuidedTour(kind, { isManager: isManagerRole }), 500);
+  }, [openProjectIds.length, projects, isManagerRole]);
+
+  useEffect(() => {
+    const onHelp = e => setHelpTopic(e.detail || 'inicio');
+    const onTour = e => startTour(e.detail || 'geral');
+    window.addEventListener('gp:help', onHelp);
+    window.addEventListener('gp:tour', onTour);
+    return () => { window.removeEventListener('gp:help', onHelp); window.removeEventListener('gp:tour', onTour); };
+  }, [startTour]);
+
+  // Primeiro acesso: tour geral. Primeira vez dentro de um projeto: tour do projeto.
+  useEffect(() => {
+    if (!session || !currentUserRole || projectsLoading) return;
+    let seen = true;
+    try { seen = localStorage.getItem('gp_tour_done_v1:geral') === '1'; } catch { /* ignora */ }
+    if (!seen && (mainView === 'home' || !openProjectIds.length)) startTour('geral');
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [session, currentUserRole, projectsLoading]);
+
+  useEffect(() => {
+    if (mainView !== 'projectTabs' || !activeProjectId || !currentUserRole) return;
+    let seenGeral = true; let seenProjeto = true;
+    try {
+      seenGeral = localStorage.getItem('gp_tour_done_v1:geral') === '1';
+      seenProjeto = localStorage.getItem('gp_tour_done_v1:projeto') === '1';
+    } catch { /* ignora */ }
+    if (seenGeral && !seenProjeto) {
+      const t = setTimeout(() => startTour('projeto'), 900);
+      return () => clearTimeout(t);
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [mainView, activeProjectId, currentUserRole]);
   useEffect(() => { localStorage.setItem(COMBINED_SCOPE_KEY, JSON.stringify(combinedScope)); }, [combinedScope]);
 
   async function handleLogout() {
@@ -243,6 +292,10 @@ export default function App() {
         onOpenTrash={() => setTrashModalOpen(true)}
         onOpenArchived={() => setArchivedModalOpen(true)}
         onOpenResources={() => setResourcesModalOpen(true)}
+        onOpenHome={() => setMainView('home')}
+        isHomeActive={mainView === 'home' || (mainView === 'projectTabs' && openProjectIds.length === 0)}
+        onOpenHelp={() => setHelpTopic('inicio')}
+        onStartTour={() => startTour('geral')}
         onOpenTeamHours={() => setTeamHoursOpen(true)}
         onOpenConflicts={() => setConflictsModalOpen(true)}
         isAdmin={currentUserRole === 'admin'}
@@ -255,6 +308,17 @@ export default function App() {
       />
 
       <main className="content">
+        {(mainView === 'home' || (mainView === 'projectTabs' && openProjectIds.length === 0)) && (
+          <InlineSuspense>
+            <HomeDashboard
+              conflictCount={resourceConflictProjectIds.size}
+              onOpenProject={(id, tab) => selectProject(id, tab)}
+              onOpenTeamHours={() => setTeamHoursOpen(true)}
+              onStartTour={() => startTour('geral')}
+            />
+          </InlineSuspense>
+        )}
+
         {mainView === 'combinedSchedule' && combinedScope && (
           <InlineSuspense><CombinedScheduleView scope={combinedScope} onOpenProject={handleOpenProjectFromCombined} /></InlineSuspense>
         )}
@@ -284,10 +348,6 @@ export default function App() {
                   );
                 })}
               </div>
-            )}
-
-            {openProjectIds.length === 0 && (
-              <div className="empty-state"><p>Selecione um projeto na lateral ou crie um novo para começar.</p></div>
             )}
 
             {openProjectIds.map(id => (
@@ -362,6 +422,12 @@ export default function App() {
 
       {myAccountOpen && (
         <ModalSuspense><MyAccountModal session={session} currentUserRole={currentUserRole} onClose={() => setMyAccountOpen(false)} /></ModalSuspense>
+      )}
+
+      {helpTopic && (
+        <ModalSuspense>
+          <HelpCenterModal initialTopic={helpTopic} onClose={() => setHelpTopic(null)} onStartTour={startTour} />
+        </ModalSuspense>
       )}
 
       {teamHoursOpen && (

@@ -1,6 +1,42 @@
 import { useState } from 'react';
 import { supabase } from '../lib/supabaseClient';
 
+// Painel da esquerda do login: nome, o que o sistema faz e um Gantt
+// ilustrativo (puro CSS) — o mesmo motivo visual do painel inicial.
+const BRAND_ROWS = [
+  { label: 'Levantamento', start: 0, len: 18, tone: 'a' },
+  { label: 'Protótipo', start: 14, len: 22, tone: 'b' },
+  { label: 'Desenvolvimento', start: 30, len: 40, tone: 'c' },
+  { label: 'Testes', start: 62, len: 18, tone: 'd' },
+  { label: 'Go-live', start: 82, len: 6, tone: 'a' },
+];
+
+function LoginBrand() {
+  return (
+    <aside className="login-brand" aria-hidden="true">
+      <div className="login-brand-top">
+        <span className="login-brand-mark" />
+        <span className="login-brand-name">Gestão de Projetos</span>
+      </div>
+      <div className="login-brand-body">
+        <p className="login-brand-lead">Projetos, cronograma e as horas da equipe no mesmo lugar.</p>
+        <div className="login-gantt">
+          {BRAND_ROWS.map(r => (
+            <div key={r.label} className="login-gantt-row">
+              <span className="login-gantt-label">{r.label}</span>
+              <span className="login-gantt-track">
+                <span className={'login-gantt-bar tone-' + r.tone} style={{ left: r.start + '%', width: r.len + '%' }} />
+              </span>
+            </div>
+          ))}
+          <span className="login-gantt-today" style={{ left: 'calc(110px + (100% - 110px) * 0.58)' }} />
+        </div>
+      </div>
+      <p className="login-brand-foot">Reuniões e tarefas concluídas viram horas por pessoa, área e projeto — sem planilha.</p>
+    </aside>
+  );
+}
+
 export default function LoginScreen() {
   // 'login' | 'forgot' | 'forgot-sent'
   const [mode, setMode] = useState('login');
@@ -57,6 +93,7 @@ export default function LoginScreen() {
   if (mode === 'forgot') {
     return (
       <div className="login-screen">
+        <LoginBrand />
         <form className="login-card" onSubmit={handleForgotSubmit}>
           <h1 className="login-title">Redefinir senha</h1>
           <p className="login-subtitle">Digite seu e-mail. Enviamos um link pra você criar uma senha nova.</p>
@@ -84,8 +121,9 @@ export default function LoginScreen() {
 
   return (
     <div className="login-screen">
+      <LoginBrand />
       <form className="login-card" onSubmit={handleSubmit}>
-        <h1 className="login-title">Gestão de Projetos</h1>
+        <h1 className="login-title">Entrar</h1>
         <p className="login-subtitle">Entre com sua conta pra continuar.</p>
 
         <label htmlFor="login-email">E-mail</label>

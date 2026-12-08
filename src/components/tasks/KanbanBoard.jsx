@@ -11,6 +11,8 @@ import Spinner from '../Spinner';
 import { useToast } from '../Toast';
 import { StorageImage, StorageLink } from '../StorageFile';
 import ModalSuspense from '../ModalSuspense';
+import { PaperclipIcon, UserCircleIcon, CalendarIcon, ChevronIcon, HashIcon, XIcon, AlertTriangleIcon, GanttIcon, PlusIcon, KanbanIcon } from '../icons/Icons';
+import EmptyState, { HelpLink } from '../EmptyState';
 
 function renderAttachmentsPreview(attachments) {
   if (!attachments || attachments.length === 0) return null;
@@ -28,7 +30,7 @@ function renderAttachmentsPreview(attachments) {
       </StorageLink>
     );
   }
-  return <span className="attachment-chip attachment-chip-count">📎 {attachments.length} anexos</span>;
+  return <span className="attachment-chip attachment-chip-count"><PaperclipIcon width={12} /> {attachments.length} anexos</span>;
 }
 
 function versionProgressTooltip(progress) {
@@ -209,12 +211,14 @@ export default function KanbanBoard({ projectId, onDataChanged, refreshTick, onV
   return (
     <div>
       <div className="section-header">
-        <h3>Quadro</h3>
+        <h3>Quadro <HelpLink topic="kanban" /></h3>
         <button className="primary small" onClick={openAddColumnPrompt}>+ Nova Coluna</button>
       </div>
 
       {columns.length === 0 ? (
-        <p className="empty-state">Crie uma coluna para começar.</p>
+        <EmptyState icon={<KanbanIcon width={22} />} title="O quadro ainda não tem colunas" helpTopic="kanban">
+          Crie colunas como "A fazer", "Em andamento" e "Concluído". Marque uma delas como coluna de versão para a versão do projeto subir sozinha.
+        </EmptyState>
       ) : (
         <div className="kanban-board">
           {sortedColumns.map((col, idx) => {
@@ -224,7 +228,7 @@ export default function KanbanBoard({ projectId, onDataChanged, refreshTick, onV
               <div key={col.id} className="kanban-column">
                 <div className="kanban-column-header">
                   <div className="col-header-main">
-                    <button className="icon-btn" disabled={idx === 0} onClick={() => moveColumn(col, 'left')} aria-label="Mover coluna para a esquerda">←</button>
+                    <button className="icon-btn" disabled={idx === 0} onClick={() => moveColumn(col, 'left')} aria-label="Mover coluna para a esquerda" title="Mover para a esquerda"><ChevronIcon direction="left" width={14} /></button>
                     <span className="col-name" onClick={() => setSettingsColumn(col)} title="Clique para configurar esta coluna">
                       {col.color && <span className="col-color-dot" style={{ background: col.color }} />}
                       {col.is_version_column && (
@@ -233,13 +237,13 @@ export default function KanbanBoard({ projectId, onDataChanged, refreshTick, onV
                           className="icon-btn version-column-badge-btn"
                           title={versionProgressTooltip(versionProgress)}
                           onClick={e => { e.stopPropagation(); onOpenVersionModal?.(); }}
-                        >🔢</button>
+                        ><HashIcon width={14} /></button>
                       )}
                       {col.name} <span className="col-count">({items.length})</span>
                     </span>
-                    <button className="icon-btn" disabled={idx === sortedColumns.length - 1} onClick={() => moveColumn(col, 'right')} aria-label="Mover coluna para a direita">→</button>
+                    <button className="icon-btn" disabled={idx === sortedColumns.length - 1} onClick={() => moveColumn(col, 'right')} aria-label="Mover coluna para a direita" title="Mover para a direita"><ChevronIcon direction="right" width={14} /></button>
                   </div>
-                  <button className="icon-btn delete-col" onClick={() => deleteColumn(col)} aria-label="Excluir coluna">✕</button>
+                  <button className="icon-btn delete-col" onClick={() => deleteColumn(col)} aria-label="Excluir coluna" title="Excluir coluna"><XIcon width={14} /></button>
                 </div>
 
                 <div
@@ -269,26 +273,38 @@ export default function KanbanBoard({ projectId, onDataChanged, refreshTick, onV
                         onDrop={e => handleDropOnCard(e, v)}
                         onClick={() => openEditCard(v)}
                       >
-                        {v.priority === 'urgente' && <span className="priority-tag">Urgente</span>}
-                        {isOverdue && <span className="overdue-tag">⚠ Atrasado</span>}
-                        {v.complexity && <span className={'complexity-tag ' + v.complexity}>{COMPLEXITY_LABEL[v.complexity]}</span>}
+                        <div className="kcard-tags">
+                          {v.priority === 'urgente' && <span className="priority-tag">Urgente</span>}
+                          {isOverdue && <span className="overdue-tag"><AlertTriangleIcon width={11} /> Atrasado</span>}
+                          {v.complexity && <span className={'complexity-tag ' + v.complexity}>{COMPLEXITY_LABEL[v.complexity]}</span>}
+                          {v.schedule_task_id && <span className="kcard-linked" title="Vinculado a uma tarefa do cronograma"><GanttIcon width={12} /></span>}
+                        </div>
                         {renderAttachmentsPreview(v.attachments)}
-                        <strong>{v.title}</strong>
-                        <small>{formatDate(v.change_date)} · {v.requester_name}</small>
-                        {v.assignee_name && <small className="assignee-line">👤 {v.assignee_name}</small>}
-                        {v.due_date && (
-                          <small className={isOverdue ? 'due-date-line overdue' : 'due-date-line'}>📅 Prazo: {formatDate(v.due_date)}</small>
+                        <strong className="kcard-title">{v.title}</strong>
+                        {v.description && <p className="kcard-desc">{v.description}</p>}
+                        <div className="kcard-meta">
+                          <span>{v.requester_name}</span>
+                          {v.assignee_name && <span><UserCircleIcon width={12} /> {v.assignee_name}</span>}
+                        </div>
+                        {(v.due_date || checklistTotal > 0) && (
+                          <div className="kcard-footer">
+                            {v.due_date && (
+                              <span className={isOverdue ? 'due-date-line overdue' : 'due-date-line'}><CalendarIcon width={12} /> {formatDate(v.due_date)}</span>
+                            )}
+                            {checklistTotal > 0 && (
+                              <span className="kcard-check" title={`${checklistDone} de ${checklistTotal} itens do checklist`}>
+                                <span className="kcard-check-bar"><span style={{ width: (v.progress_percent ?? 0) + '%' }} /></span>
+                                {checklistDone}/{checklistTotal}
+                              </span>
+                            )}
+                          </div>
                         )}
-                        {checklistTotal > 0 && (
-                          <small className="checklist-progress-line">☑ {v.progress_percent ?? 0}% ({checklistDone}/{checklistTotal})</small>
-                        )}
-                        <p>{v.description || ''}</p>
                       </div>
                     );
                   })}
                 </div>
 
-                <button className="kanban-add-card" onClick={() => openNewCard(col.id)}>+ Novo Item</button>
+                <button className="kanban-add-card" onClick={() => openNewCard(col.id)}><PlusIcon width={14} /> Novo item</button>
               </div>
             );
           })}

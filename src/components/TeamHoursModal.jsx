@@ -8,7 +8,8 @@ import { useModalShortcuts } from '../hooks/useModalShortcuts';
 import { useCurrentUser } from '../lib/currentUser';
 import { showAlert, showConfirm, showPrompt } from '../utils/dialog';
 import { useToast } from './Toast';
-import { ClockIcon } from './icons/Icons';
+import { ClockIcon, DownloadIcon, LockIcon } from './icons/Icons';
+import EmptyState, { HelpLink } from './EmptyState';
 
 const SOURCE_LABEL = { tarefa: 'Tarefa', reuniao: 'Reunião', ajuste: 'Ajuste' };
 const STATUS_LABEL = { pendente: 'Pendente', aprovado: 'Aprovado', reprovado: 'Reprovado' };
@@ -60,7 +61,7 @@ export default function TeamHoursModal({ onClose, initialProjectId = '' }) {
   return (
     <div className="overlay">
       <div className="modal wide team-hours-modal">
-        <h3><ClockIcon className="modal-title-icon" /> Horas da equipe</h3>
+        <h3><ClockIcon className="modal-title-icon" /> Horas da equipe <HelpLink topic="horas" /></h3>
         <div className="tabs">
           <button className={'tab-btn' + (tab === 'resumo' ? ' active' : '')} onClick={() => setTab('resumo')}>Resumo</button>
           <button className={'tab-btn' + (tab === 'projetos' ? ' active' : '')} onClick={() => setTab('projetos')}>Previsto × realizado</button>
@@ -100,7 +101,7 @@ function SummaryTab({ initialProjectId, showCost }) {
     setLoading(true);
     let query = supabase
       .from('time_entries')
-      .select('id, hours, hourly_rate, entry_date, source, description, project_id, resource_id, area_id, projects(name), resources(name), work_areas(name)')
+      .select('id, hours, hourly_rate, entry_date, source, description, project_id, resource_id, area_id, projects(name), resources(name), work_areas(name, color)')
       .order('entry_date', { ascending: false })
       .limit(5000);
     if (dateFrom) query = query.gte('entry_date', dateFrom);
@@ -145,9 +146,10 @@ function SummaryTab({ initialProjectId, showCost }) {
     const map = {};
     filtered.forEach(e => {
       const key = e.work_areas?.name || 'Sem área';
-      map[key] = (map[key] || 0) + Number(e.hours);
+      if (!map[key]) map[key] = { hours: 0, color: e.work_areas?.color || '#7d8ea0' };
+      map[key].hours += Number(e.hours);
     });
-    return Object.entries(map).sort((a, b) => b[1] - a[1]);
+    return Object.entries(map).map(([k, v]) => [k, v.hours, v.color]).sort((a, b) => b[1] - a[1]);
   }, [filtered]);
 
   const rows = useMemo(() => {
@@ -240,16 +242,18 @@ function SummaryTab({ initialProjectId, showCost }) {
           </div>
 
           {filtered.length === 0 ? (
-            <p className="empty-state">Nenhuma hora lançada com esses filtros. Conclua uma tarefa do cronograma ou registre uma reunião com duração.</p>
+            <EmptyState icon={<ClockIcon width={22} />} title="Nenhuma hora com esses filtros" helpTopic="horas">
+              As horas entram sozinhas quando uma tarefa do cronograma é concluída, quando uma reunião com duração é registrada ou quando um ajuste é aprovado.
+            </EmptyState>
           ) : (
             <>
               <h4 className="version-history-title">Por área</h4>
               <div className="team-hours-bars">
-                {byArea.map(([area, hours]) => (
+                {byArea.map(([area, hours, color]) => (
                   <div key={area} className="team-hours-bar-row">
                     <span className="team-hours-bar-label">{area}</span>
                     <div className="team-hours-bar-track">
-                      <div className="team-hours-bar-fill" style={{ width: (maxArea ? (Math.abs(hours) / maxArea) * 100 : 0) + '%' }} />
+                      <div className="team-hours-bar-fill" style={{ width: (maxArea ? (Math.abs(hours) / maxArea) * 100 : 0) + '%', background: color }} />
                     </div>
                     <span className="team-hours-bar-value">{formatHours(hours)}</span>
                   </div>
@@ -301,7 +305,7 @@ function SummaryTab({ initialProjectId, showCost }) {
                 <button type="button" className="secondary small" onClick={() => setShowDetails(v => !v)}>
                   {showDetails ? '▾' : '▸'} Lançamentos ({filtered.length})
                 </button>
-                <button type="button" className="secondary small" onClick={exportCsv}>⬇ Exportar CSV</button>
+                <button type="button" className="secondary small" onClick={exportCsv}><DownloadIcon width={14} /> Exportar CSV</button>
               </div>
               {showDetails && (
                 <div className="hours-table-wrap">
@@ -365,7 +369,7 @@ function ProjectsTab({ showCost }) {
       </p>
       <div className="team-hours-row-actions">
         <label className="inline-checkbox"><input type="checkbox" checked={showArchived} onChange={e => setShowArchived(e.target.checked)} /> Mostrar arquivados</label>
-        <button type="button" className="secondary small" onClick={exportCsv} disabled={!visible.length}>⬇ Exportar CSV</button>
+        <button type="button" className="secondary small" onClick={exportCsv} disabled={!visible.length}><DownloadIcon width={14} /> Exportar CSV</button>
       </div>
       {visible.length === 0 ? <p className="empty-state">Nenhum projeto.</p> : (
         <div className="project-hours-list">
@@ -594,7 +598,7 @@ function ClosingTab({ isManager, isAdmin, showToast }) {
               <tr key={m}>
                 <td>{monthLabel(m)}</td>
                 <td className="num">{formatHours(monthHours[m] || 0)}</td>
-                <td>{closed ? <span className="status-tag reprovado">🔒 Fechado{info?.closed_at ? ' em ' + formatDate(info.closed_at.slice(0, 10)) : ''}</span> : <span className="status-tag aprovado">Aberto</span>}</td>
+                <td>{closed ? <span className="status-tag reprovado"><LockIcon width={12} /> Fechado{info?.closed_at ? ' em ' + formatDate(info.closed_at.slice(0, 10)) : ''}</span> : <span className="status-tag aprovado">Aberto</span>}</td>
                 <td className="num">
                   {!closed && isManager && <button className="secondary small" onClick={() => close(m)}>Fechar mês</button>}
                   {closed && isAdmin && <button className="secondary small" onClick={() => reopen(m)}>Reabrir</button>}

@@ -6,7 +6,7 @@ import ProjectPickerModal from './ProjectPickerModal';
 import {
   FolderIcon, CalendarIcon, SearchIcon, TrashIcon, UsersIcon, AlertTriangleIcon,
   SettingsIcon, ArchiveIcon, UserCircleIcon, PlusIcon, CheckSquareIcon,
-  ChevronIcon, LogOutIcon, ClockIcon,
+  ChevronIcon, LogOutIcon, ClockIcon, DashboardIcon, HelpIcon, CompassIcon,
 } from './icons/Icons';
 import { showAlert } from '../utils/dialog';
 
@@ -16,6 +16,7 @@ export default function Sidebar({
   projects, loading, pendingCounts, projectProgress, currentProjectId, onSelect, onNewProject,
   onOpenGlobalSchedule, onOpenFolderSchedule, isGlobalScheduleActive, activeFolderScheduleId,
   onOpenSearch, onOpenTrash, onOpenArchived, onOpenResources, onOpenConflicts, onOpenTeamHours,
+  onOpenHome, isHomeActive, onOpenHelp, onStartTour,
   resourceConflictProjectIds, isAdmin, onOpenAdminPanel, canSeeCompletions, onOpenCompletions, userEmail, onLogout, onOpenMyAccount,
 }) {
   const showToast = useToast();
@@ -142,7 +143,8 @@ export default function Sidebar({
         <button className="sidebar-icon-btn" onClick={toggleCollapsed} title="Expandir menu" aria-label="Expandir menu">
           <ChevronIcon direction="right" width={16} height={16} />
         </button>
-        <button className="sidebar-icon-btn" onClick={() => onNewProject()} title="Novo Projeto" aria-label="Novo Projeto"><PlusIcon width={17} height={17} /></button>
+        <button className={'sidebar-icon-btn' + (isHomeActive ? ' active' : '')} onClick={onOpenHome} title="Início" aria-label="Início"><DashboardIcon width={17} height={17} /></button>
+        <button className="sidebar-icon-btn" onClick={() => onNewProject()} title="Novo projeto" aria-label="Novo projeto"><PlusIcon width={17} height={17} /></button>
         <button className="sidebar-icon-btn" onClick={() => setPickerOpen(true)} title="Projetos" aria-label="Projetos"><FolderIcon width={17} height={17} /></button>
         <button
           className={'sidebar-icon-btn' + (isGlobalScheduleActive ? ' active' : '')}
@@ -167,6 +169,7 @@ export default function Sidebar({
 
         <div className="sidebar-collapsed-spacer" />
 
+        <button className="sidebar-icon-btn" onClick={onOpenHelp} title="Ajuda" aria-label="Ajuda"><HelpIcon width={17} height={17} /></button>
         {userEmail && (
           <button className="sidebar-icon-btn" onClick={onOpenMyAccount} title={userEmail} aria-label="Minha conta"><UserCircleIcon width={17} height={17} /></button>
         )}
@@ -187,25 +190,30 @@ export default function Sidebar({
         </button>
       </div>
       <div className="sidebar-actions">
-        <button className="new-project-btn" onClick={() => onNewProject()}><PlusIcon width={14} height={14} /> Novo Projeto</button>
+        <button className="new-project-btn" data-tour="new-project" onClick={() => onNewProject()}><PlusIcon width={15} height={15} /> Novo projeto</button>
 
-        <button className="sidebar-open-picker-btn" onClick={() => setPickerOpen(true)}>
+        <button className="sidebar-open-picker-btn" data-tour="open-projects" onClick={() => setPickerOpen(true)}>
           <FolderIcon width={15} height={15} /> Ver projetos e pastas
         </button>
 
-        <button
-          className={'sidebar-icon-row-btn sidebar-schedule-general-btn' + (isGlobalScheduleActive ? ' active' : '')}
-          onClick={onOpenGlobalSchedule}
-        >
-          <CalendarIcon width={14} height={14} /> Cronograma Geral
-        </button>
+        <nav className="sidebar-nav" aria-label="Navegação">
+          <button className={'sidebar-icon-row-btn' + (isHomeActive ? ' active' : '')} onClick={onOpenHome}>
+            <DashboardIcon width={16} height={16} /> Início
+          </button>
+          <button
+            data-tour="global-schedule"
+            className={'sidebar-icon-row-btn sidebar-schedule-general-btn' + (isGlobalScheduleActive ? ' active' : '')}
+            onClick={onOpenGlobalSchedule}
+          >
+            <CalendarIcon width={16} height={16} /> Cronograma geral
+          </button>
+          <button className="sidebar-icon-row-btn sidebar-schedule-general-btn" data-tour="team-hours" onClick={onOpenTeamHours}>
+            <ClockIcon width={16} height={16} /> Horas da equipe
+          </button>
+        </nav>
 
-        <button className="sidebar-icon-row-btn sidebar-schedule-general-btn" onClick={onOpenTeamHours}>
-          <ClockIcon width={14} height={14} /> Horas da equipe
-        </button>
-
-        <button type="button" className="sidebar-tools-toggle" onClick={() => setToolsOpen(o => !o)}>
-          {toolsOpen ? '▾' : '▸'} Mais opções
+        <button type="button" className="sidebar-tools-toggle" data-tour="more-options" aria-expanded={toolsOpen} onClick={() => setToolsOpen(o => !o)}>
+          <ChevronIcon direction={toolsOpen ? 'down' : 'right'} width={14} /> Mais opções
         </button>
         {toolsOpen && (
           <div className="sidebar-utility-list">
@@ -257,6 +265,11 @@ export default function Sidebar({
       </div>
 
       <div className="sidebar-collapsed-spacer" />
+
+      <div className="sidebar-help-row" data-tour="help">
+        <button className="sidebar-icon-row-btn" onClick={onOpenHelp}><HelpIcon width={16} height={16} /> Ajuda</button>
+        <button className="sidebar-icon-row-btn" onClick={onStartTour} title="Fazer o tour guiado"><CompassIcon width={16} height={16} /> Tour</button>
+      </div>
 
       {archivedCount > 0 && (
         <button className="archived-link" onClick={onOpenArchived}><ArchiveIcon width={13} height={13} /> Arquivados ({archivedCount})</button>

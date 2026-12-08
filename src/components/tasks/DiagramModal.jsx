@@ -4,6 +4,7 @@ import { DRAWIO_EMBED_URL, BLANK_DIAGRAM_XML } from '../../constants';
 import { invertSvgDataUri } from '../../utils/svgColor';
 import { useToast } from '../Toast';
 import { showAlert } from '../../utils/dialog';
+import { DownloadIcon } from '../icons/Icons';
 
 function safeFilename(name) {
   return (name || 'diagrama').trim().replace(/[\\/:*?"<>|]+/g, '-') || 'diagrama';
@@ -157,11 +158,11 @@ export default function DiagramModal({ projectId, diagram, posX = 40, posY = 40,
               className={'secondary small' + (invertColors ? ' active-toggle' : '')}
               onClick={() => setInvertColors(v => !v)}
             >
-              🔁 Inverter cores
+              Inverter cores
             </button>
             <span className="toolbar-divider" />
-            <button type="button" className="secondary small" onClick={handleDownloadPng}>⬇ PNG</button>
-            <button type="button" className="secondary small" onClick={handleDownloadSvg}>⬇ SVG</button>
+            <button type="button" className="secondary small" onClick={handleDownloadPng}><DownloadIcon width={14} /> PNG</button>
+            <button type="button" className="secondary small" onClick={handleDownloadSvg}><DownloadIcon width={14} /> SVG</button>
           </div>
         )}
 

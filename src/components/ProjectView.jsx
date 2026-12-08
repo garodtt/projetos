@@ -3,7 +3,7 @@ import { supabase } from '../lib/supabaseClient';
 const ProjectModal = lazy(() => import('./ProjectModal'));
 const ProjectVersionModal = lazy(() => import('./ProjectVersionModal'));
 import ProjectHistoryTab from './ProjectHistoryTab';
-import { FileTextIcon, HistoryIcon } from './icons/Icons';
+import { FileTextIcon, HistoryIcon, MeetingIcon, KanbanIcon, GanttIcon } from './icons/Icons';
 import ActivitiesTab from './activities/ActivitiesTab';
 import TasksTab from './tasks/TasksTab';
 import ScheduleTab from './schedule/ScheduleTab';
@@ -69,20 +69,23 @@ export default function ProjectView({
     <div className={'project-view-panel' + (isActive ? ' active' : '')}>
       <div className="project-header-block">
         <div className="project-header">
-          <h1>{currentProject.name}</h1>
-          <button className="secondary" onClick={() => setProjectModalOpen(true)}><FileTextIcon width={14} height={14} /> Resumo</button>
+          <div className="project-title-group">
+            <h1>{currentProject.name}</h1>
+            <button className="version-pill" onClick={() => setVersionModalOpen(true)} title="Versão do projeto — clique para ver o versionamento">
+              v{currentProject.version_major}.{currentProject.version_minor}.{currentProject.version_patch}
+            </button>
+          </div>
+          <div className="project-header-actions" data-tour="project-actions">
+            <button className="secondary" onClick={() => setProjectModalOpen(true)}><FileTextIcon width={15} /> Resumo do projeto</button>
+          </div>
         </div>
-        <div className="project-header-secondary-row">
-          <button className="secondary version-badge-btn" onClick={() => setVersionModalOpen(true)}>
-            v{currentProject.version_major}.{currentProject.version_minor}.{currentProject.version_patch}
-          </button>
-        </div>
+        {currentProject.description && <p className="project-description">{currentProject.description}</p>}
       </div>
 
-      <div className="tabs">
-        <button className={'tab-btn' + (activeTab === 'activities' ? ' active' : '')} onClick={() => setActiveTab('activities')}>Atividades</button>
-        <button className={'tab-btn' + (activeTab === 'kanban' ? ' active' : '')} onClick={() => setActiveTab('kanban')}>Tarefas</button>
-        <button className={'tab-btn' + (activeTab === 'schedule' ? ' active' : '')} onClick={() => setActiveTab('schedule')}>Cronograma</button>
+      <div className="tabs" data-tour="project-tabs">
+        <button data-tour="tab-activities" className={'tab-btn' + (activeTab === 'activities' ? ' active' : '')} onClick={() => setActiveTab('activities')}><MeetingIcon width={15} /> Atividades</button>
+        <button data-tour="tab-kanban" className={'tab-btn' + (activeTab === 'kanban' ? ' active' : '')} onClick={() => setActiveTab('kanban')}><KanbanIcon width={15} /> Tarefas</button>
+        <button data-tour="tab-schedule" className={'tab-btn' + (activeTab === 'schedule' ? ' active' : '')} onClick={() => setActiveTab('schedule')}><GanttIcon width={15} /> Cronograma</button>
         {currentUserRole === 'admin' && (
           <button className={'tab-btn' + (activeTab === 'history' ? ' active' : '')} onClick={() => setActiveTab('history')}><HistoryIcon width={14} height={14} /> Histórico</button>
         )}

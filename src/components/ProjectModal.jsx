@@ -169,7 +169,7 @@ export default function ProjectModal({ mode, project, initialFolderId, currentUs
         </select>
         {!availableAreas.length && (
           <p className="version-column-hint">
-            Você ainda não tem nenhuma área atribuída — peça pra um administrador te atribuir uma em ⚙️ Administração antes de criar um projeto.
+            Você ainda não tem nenhuma área atribuída — peça pra um administrador te atribuir uma em Administração antes de criar um projeto.
           </p>
         )}
         <label>Orçamento de horas (opcional)</label>

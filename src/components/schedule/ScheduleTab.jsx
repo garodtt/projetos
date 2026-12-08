@@ -15,6 +15,9 @@ import { exportSchedulePdf } from '../../utils/exportPdf';
 import { resourceLabel } from '../../utils/resources';
 import { showAlert, showConfirm, showPrompt } from '../../utils/dialog';
 import ModalSuspense from '../ModalSuspense';
+import { BarChartIcon, CalendarIcon, FileDownIcon } from '../icons/Icons';
+import { GanttIcon } from '../icons/Icons';
+import EmptyState, { HelpLink } from '../EmptyState';
 
 const TABLE_WIDTH_STORAGE_KEY = 'cronograma_table_width';
 
@@ -549,7 +552,7 @@ export default function ScheduleTab({ projectId, projectName, onResourcesChanged
   return (
     <div>
       <div className="section-header">
-        <h3>Cronograma</h3>
+        <h3>Cronograma <HelpLink topic="cronograma" /></h3>
         <div className="section-header-buttons">
           <div className="view-mode-toggle">
             {['Dia', 'Semana', 'Mês'].map(mode => (
@@ -568,16 +571,23 @@ export default function ScheduleTab({ projectId, projectName, onResourcesChanged
             className={'secondary small' + (showActual ? ' active-toggle' : '')}
             onClick={() => setShowActual(v => !v)}
           >
-            📊 Datas reais
+            <BarChartIcon width={14} /> Datas reais
           </button>
-          <button type="button" className="secondary small" onClick={() => setCalendarModalOpen(true)}>📅 Calendário</button>
-          <button type="button" className="secondary small" onClick={handleExportPdf}>📄 Exportar PDF</button>
-          <button className="primary small" onClick={() => setNewTaskModalOpen(true)}>+ Nova Tarefa</button>
+          <button type="button" className="secondary small" onClick={() => setCalendarModalOpen(true)}><CalendarIcon width={14} /> Calendário</button>
+          <button type="button" className="secondary small" onClick={handleExportPdf}><FileDownIcon width={14} /> Exportar PDF</button>
+          <button className="primary small" data-tour="new-task" onClick={() => setNewTaskModalOpen(true)}>+ Nova Tarefa</button>
         </div>
       </div>
 
       {tasks.length === 0 ? (
-        <p className="empty-state">Nenhuma tarefa no cronograma ainda. Clique em + Nova Tarefa.</p>
+        <EmptyState
+          icon={<GanttIcon width={22} />}
+          title="O cronograma está vazio"
+          helpTopic="cronograma"
+          action={<button className="primary small" onClick={() => setNewTaskModalOpen(true)}>Criar a primeira tarefa</button>}
+        >
+          Cada tarefa tem datas, horas e as pessoas que trabalham nela. Ao concluir, as horas vão para cada pessoa no projeto — e o Gantt se reorganiza sozinho quando uma data muda.
+        </EmptyState>
       ) : (
         <div className="gantt-unified-wrap" ref={wrapRef}>
           <div className="gantt-unified-table-pane" style={{ width: tableWidth }}>

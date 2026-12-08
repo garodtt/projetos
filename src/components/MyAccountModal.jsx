@@ -6,6 +6,7 @@ import { useModalShortcuts } from '../hooks/useModalShortcuts';
 import { formatDate, todayLocal } from '../utils/format';
 import { COMPLEXITY_LABEL } from '../constants';
 import { formatHours } from '../utils/resources';
+import { UserCircleIcon } from './icons/Icons';
 
 const COMPLEXITY_ORDER = { grande: 3, media: 2, minima: 1 };
 const SOURCE_LABEL = { tarefa: 'Tarefa', reuniao: 'Reunião', ajuste: 'Ajuste' };
@@ -90,7 +91,7 @@ export default function MyAccountModal({ session, currentUserRole, onClose }) {
   return (
     <div className="overlay">
       <div className="modal wide">
-        <h3>👤 Minha conta</h3>
+        <h3><UserCircleIcon className="modal-title-icon" width={20} /> Minha conta</h3>
 
         <label>E-mail</label>
         <input value={session.user.email} disabled />

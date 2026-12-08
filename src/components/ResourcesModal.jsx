@@ -9,6 +9,7 @@ import { AlertTriangleIcon } from './icons/Icons';
 import { showAlert, showConfirm, showPrompt } from '../utils/dialog';
 import { useCurrentUser } from '../lib/currentUser';
 import { useModalShortcuts } from '../hooks/useModalShortcuts';
+import { HelpLink } from './EmptyState';
 
 // Cadastro central de pessoas da empresa. Toda pessoa tem uma área de
 // atuação (obrigatória) e pode ser vinculada a um login — quem está
@@ -177,7 +178,7 @@ export default function ResourcesModal({ onClose }) {
   return (
     <div className="overlay">
       <div className="modal wide">
-        <h3>Recursos (pessoas)</h3>
+        <h3>Recursos (pessoas) <HelpLink topic="recursos" /></h3>
         <p className="version-column-hint">
           As pessoas da empresa e a área de atuação de cada uma. As horas são lançadas automaticamente ao concluir
           tarefas do cronograma, ao participar de reuniões e por ajustes aprovados.

@@ -10,6 +10,9 @@ import Spinner from '../Spinner';
 import { useToast } from '../Toast';
 import { StorageImage, StorageLink } from '../StorageFile';
 import ModalSuspense from '../ModalSuspense';
+import { PaperclipIcon, FileDownIcon } from '../icons/Icons';
+import { MeetingIcon } from '../icons/Icons';
+import EmptyState, { HelpLink } from '../EmptyState';
 
 function renderAttachmentsPreview(attachments) {
   if (!attachments || attachments.length === 0) return null;
@@ -27,7 +30,7 @@ function renderAttachmentsPreview(attachments) {
       </StorageLink>
     );
   }
-  return <span className="attachment-chip attachment-chip-count">📎 {attachments.length} anexos</span>;
+  return <span className="attachment-chip attachment-chip-count"><PaperclipIcon width={12} /> {attachments.length} anexos</span>;
 }
 
 export default function ActivitiesTab({ projectId, projectName, currentUserId, onActivityConvertedToTask, onDataChanged, onTaskCreatedElsewhere }) {
@@ -71,6 +74,7 @@ export default function ActivitiesTab({ projectId, projectName, currentUserId, o
     <div>
       <div className="section-header">
         <div className="filter-chips">
+          <HelpLink topic="atividades" />
           {['all', 'reuniao', 'melhoria', 'correcao'].map(f => (
             <button key={f} className={'chip' + (filter === f ? ' active' : '')} onClick={() => setFilter(f)}>
               {f === 'all' ? 'Todos' : f === 'reuniao' ? 'Reuniões' : f === 'melhoria' ? 'Melhorias' : 'Implementações'}
@@ -78,8 +82,8 @@ export default function ActivitiesTab({ projectId, projectName, currentUserId, o
           ))}
         </div>
         <div className="section-header-buttons">
-          <button className="secondary small" onClick={handleExportAgenda}>📄 Exportar Agenda (PDF)</button>
-          <button className="primary small" onClick={openNew}>+ Nova Atividade</button>
+          <button className="secondary small" onClick={handleExportAgenda}><FileDownIcon width={14} /> Exportar agenda (PDF)</button>
+          <button className="primary small" data-tour="new-activity" onClick={openNew}>+ Nova Atividade</button>
         </div>
       </div>
 
@@ -87,7 +91,16 @@ export default function ActivitiesTab({ projectId, projectName, currentUserId, o
         <Spinner />
       ) : (
         <div>
-          {visible.length === 0 && <p className="empty-state">Nada registrado ainda. Clique em + Nova Atividade.</p>}
+          {visible.length === 0 && (
+            <EmptyState
+              icon={<MeetingIcon width={22} />}
+              title={filter === 'all' ? 'Nenhuma atividade ainda' : 'Nada deste tipo por aqui'}
+              helpTopic="atividades"
+              action={<button className="primary small" onClick={openNew}>Registrar atividade</button>}
+            >
+              Registre reuniões (com duração e participantes — cada pessoa da empresa recebe as horas) e pedidos de melhoria ou correção do cliente, que viram cards no quadro.
+            </EmptyState>
+          )}
           {visible.map(a => (
             <div key={a.id} className="card" onClick={() => openEdit(a)}>
               <span className={'tag ' + a.type}>{ACTIVITY_TAG_LABEL[a.type]}</span>
