@@ -715,3 +715,7 @@ button.home-signal:hover { border-color: var(--ink-300); }
 :root[data-theme="dark"] .home-date { color: var(--text-2); }
 :root[data-theme="dark"] .home-date.late { color: var(--risk-ink); }
 :root[data-theme="dark"] .gantt-bar { filter: brightness(.82) saturate(.9); }
+
+/* Aviso de cronograma fora das regras */
+.schedule-issues { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; padding: 10px 14px; margin: 0 0 12px; border-radius: var(--radius); background: var(--wait-soft); color: var(--wait-ink); border: 1px solid color-mix(in srgb, var(--wait) 35%, transparent); font-size: 13.5px; }
+.schedule-issues strong { font-weight: 650; }

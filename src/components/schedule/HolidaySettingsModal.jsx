@@ -2,7 +2,6 @@ import { useState, useEffect, useCallback } from 'react';
 import { supabase } from '../../lib/supabaseClient';
 import { useToast } from '../Toast';
 import Spinner from '../Spinner';
-import { fetchScheduleCalendar, recalculateAllScheduleEndDates, findDateOrderViolations } from '../../utils/businessDays';
 import { showAlert } from '../../utils/dialog';
 import { useCurrentUser } from '../../lib/currentUser';
 
@@ -28,21 +27,17 @@ export default function HolidaySettingsModal({ onClose, onSaved }) {
 
   useEffect(() => { load(); }, [load]);
 
+  // O calendário mudou: o banco reencaixa as tarefas abertas de todos os
+  // projetos (dias úteis, feriados e dependências). Concluídas não mudam.
   async function recalculateAndReport() {
-    const calendar = await fetchScheduleCalendar();
-    const { updatedCount } = await recalculateAllScheduleEndDates(calendar);
-    if (!updatedCount) return;
-    const violations = await findDateOrderViolations();
-    let msg = `Término recalculado em ${updatedCount} tarefa(s) do cronograma (todos os projetos), pra refletir a nova regra.`;
-    if (violations.length) {
-      const preview = violations
-        .slice(0, 8)
-        .map(v => '• ' + (v.projectName ? v.projectName + ' / ' : '') + v.taskName + ' (predecessora: ' + v.predName + ')')
-        .join('\n');
-      msg += `\n\n⚠ ${violations.length} tarefa(s) agora começam antes do término (+ atraso) de alguma predecessora e podem precisar de ajuste manual:\n${preview}`
-        + (violations.length > 8 ? `\n… e mais ${violations.length - 8}.` : '');
+    const { data: projects } = await supabase.from('projects').select('id');
+    let changed = 0;
+    for (const p of projects || []) {
+      const { data, error } = await supabase.rpc('reschedule_project', { p_project: p.id });
+      if (error) { console.error(error); continue; }
+      changed += Number(data) || 0;
     }
-    showAlert(msg);
+    if (changed) showAlert(`Cronogramas ajustados ao calendário: ${changed} tarefa(s) aberta(s) mudaram de data para respeitar dias úteis, feriados e dependências. Tarefas concluídas não mudam.`);
   }
 
   async function saveSettings() {

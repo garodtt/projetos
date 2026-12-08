@@ -1,7 +1,7 @@
 import { supabase } from '../lib/supabaseClient';
 import { addDaysToDate, getDayOfWeek } from './schedule';
 import { formatDate, localDateString } from './format';
-import { showConfirm } from './dialog';
+import { showAlert } from './dialog';
 
 function computeEasterSunday(year) {
   const a = year % 19;
@@ -97,12 +97,18 @@ export function snapToNextBusinessDay(dateStr, calendar) {
 export async function resolveBusinessDayChoice(dateStr, calendar) {
   if (!dateStr || isBusinessDay(dateStr, calendar)) return dateStr;
   const snapped = snapToNextBusinessDay(dateStr, calendar);
-  const proceed = await showConfirm(
-    formatDate(dateStr) + ' cai num sábado, domingo ou feriado.\n\n' +
-    'Mover o início para o próximo dia útil (' + formatDate(snapped) + ')?',
-    { title: 'Dia não útil', confirmLabel: 'Mover', cancelLabel: 'Manter a data' }
+  await showAlert(
+    formatDate(dateStr) + ' cai num sábado, domingo ou feriado, então a tarefa começa no próximo dia útil: ' + formatDate(snapped) + '.',
+    { title: 'Dia não útil' }
   );
-  return proceed ? snapped : dateStr;
+  return snapped;
+}
+
+// Primeiro dia em que uma tarefa pode começar dependendo de outra: o próximo
+// dia útil depois do Término da predecessora (+ atraso em dias corridos).
+export function requiredStartAfter(predEndDate, lagDays, calendar) {
+  const raw = addDaysToDate(predEndDate, 1 + Math.ceil(Number(lagDays) || 0));
+  return calendar ? snapToNextBusinessDay(raw, calendar) : raw;
 }
 
 export function durationToCalendarDays(value, unit, calendar, dailyHoursOverride) {
@@ -115,9 +121,12 @@ export function durationToCalendarDays(value, unit, calendar, dailyHoursOverride
   return n;
 }
 
+// Término = último dia trabalhado (inclusivo). Ex.: 5 dias a partir de uma
+// segunda, com feriado na sexta → termina na segunda seguinte.
 export function computeEndDateWithCalendar(startDate, durationValue, durationUnit, calendar, dailyHoursOverride) {
   const days = durationToCalendarDays(durationValue, durationUnit, calendar, dailyHoursOverride);
-  return addBusinessDays(startDate, days, calendar);
+  if (days <= 0) return startDate;
+  return addBusinessDays(startDate, days - 1, calendar);
 }
 
 // Quando o Calendário muda (dia útil de sábado/domingo, feriados nacionais,
@@ -164,7 +173,7 @@ export async function findDateOrderViolations() {
     const task = byId.get(d.task_id);
     const pred = byId.get(d.predecessor_id);
     if (!task || !pred) return;
-    const requiredStart = addDaysToDate(pred.end_date, d.lag_days || 0);
+    const requiredStart = requiredStartAfter(pred.end_date, d.lag_days);
     if (task.start_date < requiredStart) {
       violations.push({ taskName: task.name, predName: pred.name, projectName: task.projects?.name });
     }

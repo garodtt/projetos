@@ -36,7 +36,10 @@ begin
   from unnest(array['work_areas', 'time_entries', 'project_members', 'hour_adjustments', 'hour_closures', 'activity_participants']) t
   where to_regclass('public.' || t) is null;
   if v_missing is not null then
-    raise exception 'Rode primeiro supabase/migrations/2026-12-07_horas_equipe_e_melhorias.sql (faltam as tabelas: %). Nenhum dado foi alterado.', v_missing;
+    raise exception 'Rode primeiro o arquivo de migração (faltam as tabelas: %). Nenhum dado foi alterado.', v_missing;
+  end if;
+  if to_regprocedure('public.reschedule_project(uuid)') is null then
+    raise exception 'Rode primeiro o arquivo de migração (falta a parte de dias úteis do cronograma). Nenhum dado foi alterado.';
   end if;
 end $$;
 
@@ -92,25 +95,10 @@ end $$;
 -- ------------------------------------------------------------
 
 -- Soma N dias úteis (seg–sex), igual ao addBusinessDays do front.
-create or replace function seed_demo_tmp.add_bd(p_start date, p_days int)
-returns date language plpgsql as $$
-declare d date := p_start; i int := 0;
-begin
-  while i < p_days loop
-    d := d + 1;
-    if extract(isodow from d) < 6 then i := i + 1; end if;
-  end loop;
-  return d;
-end $$;
-
--- Próximo dia útil a partir de hoje + N dias corridos.
+-- Próximo dia útil (calendário do sistema: fins de semana e feriados)
+-- a partir de hoje + N dias corridos.
 create or replace function seed_demo_tmp.bd(p_offset int)
-returns date language plpgsql as $$
-declare d date := current_date + p_offset;
-begin
-  while extract(isodow from d) >= 6 loop d := d + 1; end loop;
-  return d;
-end $$;
+returns date language sql stable as $$ select public.next_business_day(current_date + p_offset) $$;
 
 create or replace function seed_demo_tmp.res(p_name text)
 returns uuid language sql as $$ select id from public.resources where name = p_name and deleted_at is null limit 1 $$;
@@ -148,7 +136,7 @@ create or replace function seed_demo_tmp.task(
 declare
   v_id uuid;
   v_start date := seed_demo_tmp.bd(p_start_offset);
-  v_end date := seed_demo_tmp.add_bd(v_start, p_days);
+  v_end date := public.task_end_date(v_start, p_days, 'dias', null);  -- último dia trabalhado
   r text;
 begin
   insert into public.schedule_tasks (
@@ -166,10 +154,9 @@ begin
   end loop;
 
   if p_done then
-    -- término real = último dia útil ocupado (término planejado é exclusivo)
     update public.schedule_tasks
     set completed_at = (least(v_end, current_date)::timestamp + time '17:30') at time zone 'America/Sao_Paulo',
-        actual_end_date = least(v_end - 1, current_date)
+        actual_end_date = least(v_end, current_date)
     where id = v_id;
   end if;
 
@@ -494,6 +481,44 @@ begin
     ((select id from public.projects where name = 'Dashboard BI Comercial'), seed_demo_tmp.res('Ana Beatriz Lima'), 10, seed_demo_tmp.bd(-9),
      'Horas extras de modelagem.', 'reprovado', 'Já estão contadas na tarefa de ETL.');
 end $$;
+
+-- ------------------------------------------------------------
+-- Cronograma dentro das regras (antes do fechamento do mês, que congela
+-- os lançamentos):
+--   1. tarefas concluídas que dependem de outra começam no dia útil
+--      seguinte ao Término dela (a conclusão e as horas acompanham);
+--   2. tarefas abertas: public.reschedule_project.
+-- ------------------------------------------------------------
+do $$
+declare r record; n int; v_end date; pass int := 0;
+begin
+  loop
+    n := 0; pass := pass + 1;
+    for r in
+      select s.id, s.duration_value, s.duration_unit, s.daily_hours_override,
+             public.next_business_day(max(p.end_date + 1 + ceil(d.lag_days)::int)) as req
+      from public.schedule_dependencies d
+      join public.schedule_tasks s on s.id = d.task_id and s.completed_at is not null
+      join public.schedule_tasks p on p.id = d.predecessor_id
+      group by s.id, s.duration_value, s.duration_unit, s.daily_hours_override, s.start_date
+      having s.start_date < max(p.end_date + 1 + ceil(d.lag_days)::int)
+    loop
+      v_end := public.task_end_date(r.req, r.duration_value, r.duration_unit, r.daily_hours_override);
+      update public.schedule_tasks
+      set start_date = r.req, end_date = v_end, actual_start_date = r.req,
+          actual_end_date = least(v_end, current_date),
+          completed_at = (least(v_end, current_date)::timestamp + time '17:30') at time zone 'America/Sao_Paulo'
+      where id = r.id;
+      n := n + 1;
+    end loop;
+    exit when n = 0 or pass >= 20;
+  end loop;
+end $$;
+
+select public.reschedule_project(id) from public.projects;
+update public.schedule_tasks
+set actual_start_date = case when start_date <= current_date then start_date end
+where completed_at is null and deleted_at is null;
 
 -- ------------------------------------------------------------
 -- Fechamento mensal: o mês retrasado fica fechado (lançamentos congelados)

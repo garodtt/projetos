@@ -8,9 +8,9 @@ const NewScheduleTaskModal = lazy(() => import('./NewScheduleTaskModal'));
 const TaskResourcesModal = lazy(() => import('./TaskResourcesModal'));
 const TaskChecklistModal = lazy(() => import('./TaskChecklistModal'));
 const HolidaySettingsModal = lazy(() => import('./HolidaySettingsModal'));
-import { computeDateRange, addDaysToDate, daysBetweenDates, hasCircularDependency, parsePredecessorTokens, formatPredecessorToken } from '../../utils/schedule';
+import { computeDateRange, daysBetweenDates, hasCircularDependency, parsePredecessorTokens, formatPredecessorToken } from '../../utils/schedule';
 import { formatDate } from '../../utils/format';
-import { computeEndDateWithCalendar, fetchScheduleCalendar, resolveBusinessDayChoice, snapToNextBusinessDay } from '../../utils/businessDays';
+import { computeEndDateWithCalendar, fetchScheduleCalendar, resolveBusinessDayChoice, requiredStartAfter, isBusinessDay } from '../../utils/businessDays';
 import { exportSchedulePdf } from '../../utils/exportPdf';
 import { resourceLabel } from '../../utils/resources';
 import { showAlert, showConfirm, showPrompt } from '../../utils/dialog';
@@ -277,12 +277,12 @@ export default function ScheduleTab({ projectId, projectName, onResourcesChanged
         const predState = p.id === rootTaskId ? rootSelfChanges : (updates.get(p.id) || predTask);
         const predEnd = predState?.end_date;
         if (!predEnd) return;
-        const required = addDaysToDate(predEnd, p.lag);
+        const required = requiredStartAfter(predEnd, p.lag, calendar);
         if (latestRequiredStart === null || required > latestRequiredStart) latestRequiredStart = required;
       });
       if (latestRequiredStart === null || latestRequiredStart <= base.start_date) return;
 
-      const shiftedStart = snapToNextBusinessDay(latestRequiredStart, calendar);
+      const shiftedStart = latestRequiredStart;
       const shiftedEnd = computeEndDateWithCalendar(shiftedStart, succTask.duration_value, succTask.duration_unit, calendar, succTask.daily_hours_override);
       if (shiftedStart === base.start_date && shiftedEnd === base.end_date) return;
       updates.set(id, { start_date: shiftedStart, end_date: shiftedEnd });
@@ -349,9 +349,24 @@ export default function ScheduleTab({ projectId, projectName, onResourcesChanged
     commitTaskDatesWithCascade(task.id, { daily_hours_override: value, end_date: newEnd }, task.end_date);
   }
 
+  // Primeiro dia possível para a tarefa, pelas predecessoras (ou null).
+  function earliestStartFor(taskId) {
+    return dependencies
+      .filter(d => d.task_id === taskId)
+      .map(d => ({ pred: tasks.find(t => t.id === d.predecessor_id), lag: d.lag_days }))
+      .filter(v => v.pred)
+      .map(v => ({ date: requiredStartAfter(v.pred.end_date, v.lag, calendar), name: v.pred.name }))
+      .reduce((best, x) => (!best || x.date > best.date ? x : best), null);
+  }
+
   async function handleStartDateChange(task, value) {
-    const finalValue = await resolveBusinessDayChoice(value, calendar);
+    let finalValue = await resolveBusinessDayChoice(value, calendar);
     if (!finalValue) return;
+    const earliest = earliestStartFor(task.id);
+    if (earliest && finalValue < earliest.date) {
+      await showAlert(`"${task.name}" depende de "${earliest.name}" e só pode começar no próximo dia útil depois do Término dela: ${formatDate(earliest.date)}.`, { title: 'Dependência' });
+      finalValue = earliest.date;
+    }
     const newEnd = computeEndDateWithCalendar(finalValue, task.duration_value, task.duration_unit, calendar, task.daily_hours_override);
     commitTaskDatesWithCascade(task.id, { start_date: finalValue, end_date: newEnd }, task.end_date);
   }
@@ -492,23 +507,19 @@ export default function ScheduleTab({ projectId, projectName, onResourcesChanged
 
     // Item 2 (5 tópicos anteriores) — agora considerando o atraso/antecedência
     // configurado em cada predecessora, não só o término dela.
-    const violating = validEntries
+    // Regra fixa: a tarefa só começa no próximo dia útil depois do Término
+    // de cada predecessora (+ atraso). Se não respeita, move (com as
+    // dependentes dela) e avisa — começar antes não é permitido.
+    const latestRequired = validEntries
       .map(e => ({ pred: tasks.find(t => t.id === e.id), lag: e.lag }))
       .filter(v => v.pred)
-      .map(v => ({ ...v, requiredStart: addDaysToDate(v.pred.end_date, v.lag) }))
-      .filter(v => v.requiredStart > task.start_date);
+      .map(v => requiredStartAfter(v.pred.end_date, v.lag, calendar))
+      .reduce((max, d) => (max === null || d > max ? d : max), null);
 
-    if (violating.length) {
-      const latestRequired = violating.reduce((max, v) => (v.requiredStart > max ? v.requiredStart : max), violating[0].requiredStart);
-      const proceed = await showConfirm(
-        `"${task.name}" começa em ${formatDate(task.start_date)}, antes do que ${violating.length > 1 ? 'exigem as predecessoras' : 'exige a predecessora'} que você está vinculando, considerando o atraso configurado (a mais tardia exige início em ${formatDate(latestRequired)}).\n\n` +
-        `Mover o início de "${task.name}" para ${formatDate(latestRequired)}?`,
-        { title: 'Predecessora', confirmLabel: 'Mover', cancelLabel: 'Manter a data' }
-      );
-      if (proceed) {
-        const newEnd = computeEndDateWithCalendar(latestRequired, task.duration_value, task.duration_unit, calendar, task.daily_hours_override);
-        await commitTaskDatesWithCascade(task.id, { start_date: latestRequired, end_date: newEnd }, task.end_date);
-      }
+    if (latestRequired && latestRequired > task.start_date && !task.completed_at) {
+      const newEnd = computeEndDateWithCalendar(latestRequired, task.duration_value, task.duration_unit, calendar, task.daily_hours_override);
+      await commitTaskDatesWithCascade(task.id, { start_date: latestRequired, end_date: newEnd }, task.end_date);
+      showAlert(`"${task.name}" depende de uma tarefa que termina depois de ${formatDate(task.start_date)}, então passou a começar em ${formatDate(latestRequired)} (próximo dia útil depois do Término da predecessora).`, { title: 'Predecessora' });
     }
 
     const { error: depError } = await supabase.rpc('set_task_dependencies', {
@@ -540,6 +551,32 @@ export default function ScheduleTab({ projectId, projectName, onResourcesChanged
     onResourcesChanged?.();
   }
 
+  // Tarefas abertas fora das regras (dados antigos ou importados): início em
+  // dia não útil, Término que não bate com a duração e o calendário, ou
+  // início antes do fim de uma predecessora.
+  const scheduleIssues = useMemo(() => {
+    if (!calendar) return 0;
+    const byId = new Map(tasks.map(t => [t.id, t]));
+    return tasks.filter(t => {
+      if (t.completed_at) return false;
+      if (!isBusinessDay(t.start_date, calendar)) return true;
+      if (computeEndDateWithCalendar(t.start_date, t.duration_value, t.duration_unit, calendar, t.daily_hours_override) !== t.end_date) return true;
+      return dependencies.some(d => d.task_id === t.id && byId.get(d.predecessor_id)
+        && t.start_date < requiredStartAfter(byId.get(d.predecessor_id).end_date, d.lag_days, calendar));
+    }).length;
+  }, [tasks, dependencies, calendar]);
+
+  const [fixingSchedule, setFixingSchedule] = useState(false);
+  async function fixSchedule() {
+    setFixingSchedule(true);
+    const { data, error } = await supabase.rpc('reschedule_project', { p_project: projectId });
+    setFixingSchedule(false);
+    if (error) { showAlert('Não foi possível corrigir o cronograma: ' + error.message); return; }
+    showToast(`Cronograma corrigido: ${Number(data) || 0} tarefa(s) mudaram de data`);
+    load();
+    onResourcesChanged?.();
+  }
+
   if (loading || !calendar) {
     return (
       <div>
@@ -548,6 +585,8 @@ export default function ScheduleTab({ projectId, projectName, onResourcesChanged
       </div>
     );
   }
+
+
 
   return (
     <div>
@@ -578,6 +617,13 @@ export default function ScheduleTab({ projectId, projectName, onResourcesChanged
           <button className="primary small" data-tour="new-task" onClick={() => setNewTaskModalOpen(true)}>+ Nova Tarefa</button>
         </div>
       </div>
+
+      {scheduleIssues > 0 && (
+        <div className="schedule-issues" role="status">
+          <span><strong>{scheduleIssues} tarefa{scheduleIssues > 1 ? 's' : ''} fora das regras</strong> — começa{scheduleIssues > 1 ? 'm' : ''} antes do fim de uma predecessora, em dia não útil ou com Término que não bate com o calendário.</span>
+          <button type="button" className="primary small" onClick={fixSchedule} disabled={fixingSchedule}>{fixingSchedule ? 'Corrigindo…' : 'Corrigir cronograma'}</button>
+        </div>
+      )}
 
       {tasks.length === 0 ? (
         <EmptyState

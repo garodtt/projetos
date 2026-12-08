@@ -86,6 +86,11 @@ begin
     on conflict do nothing;
   end if;
 
+  -- datas deslocadas podem cair em fim de semana/feriado: arruma pelo calendário
+  if to_regprocedure('public.reschedule_project(uuid)') is not null then
+    perform public.reschedule_project(v_new_id);
+  end if;
+
   return v_new_id;
 end;
 $$;

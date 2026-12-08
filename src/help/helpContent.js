@@ -120,9 +120,12 @@ export const HELP_TOPICS = [
       ] },
       { h: 'O que o sistema faz sozinho' },
       { list: [
-        'Calcula o término pulando fins de semana e feriados (configuráveis em Calendário).',
+        'Calcula o Término pulando fins de semana e feriados (configuráveis em Calendário). O Término é o último dia trabalhado: 5 dias a partir de uma segunda, com feriado na sexta, terminam na segunda seguinte.',
+        'Início em sábado, domingo ou feriado vai para o próximo dia útil.',
+        'Uma tarefa só começa no próximo dia útil depois do Término das tarefas de que depende (+ atraso, se houver). Tentou antes? O sistema avisa e coloca na primeira data possível.',
         'Ao mudar início ou duração, reagenda em cascata todas as tarefas que dependem dela — tudo de uma vez.',
         'Bloqueia dependência circular (uma tarefa que, por algum caminho, depende dela mesma).',
+        'Se o cronograma tiver tarefas fora dessas regras (dados antigos ou importados), aparece um aviso com o botão Corrigir cronograma, que reencaixa as tarefas abertas. Tarefas concluídas não mudam.',
         'Conclui a tarefa quando o checklist chega a 100%, ou quando o card ligado entra na coluna de versão.',
       ] },
       { note: 'Reabrir uma tarefa retira as horas dela — exceto se o mês do lançamento já estiver fechado.', tone: 'warn' },

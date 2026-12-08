@@ -83,7 +83,7 @@ export async function exportSchedulePdf(projectName, tasks, displayNumberByTaskI
 
   const rangeStart = visible.reduce((min, t) => (t.start_date < min ? t.start_date : min), visible[0].start_date);
   const rangeEndRaw = visible.reduce((max, t) => (t.end_date > max ? t.end_date : max), visible[0].end_date);
-  const totalDays = Math.max(daysBetweenDates(rangeStart, rangeEndRaw), 1);
+  const totalDays = Math.max(daysBetweenDates(rangeStart, rangeEndRaw) + 1, 1);
 
   const jsPDF = await loadJsPDF();
   const doc = new jsPDF({ unit: 'mm', format: 'a4', orientation: 'landscape' });
@@ -179,7 +179,7 @@ export async function exportSchedulePdf(projectName, tasks, displayNumberByTaskI
     doc.text(truncated, marginLeft, top + rowHeight / 2 + 1.2);
 
     const taskStartIdx = daysBetweenDates(rangeStart, task.start_date);
-    const taskEndIdx = daysBetweenDates(rangeStart, task.end_date);
+    const taskEndIdx = daysBetweenDates(rangeStart, task.end_date) + (Number(task.duration_value) === 0 ? 0 : 1); // Término inclusivo
     const clippedStart = Math.max(taskStartIdx, windowStartIdx);
     const clippedEnd = Math.min(taskEndIdx, windowStartIdx + windowCount);
 

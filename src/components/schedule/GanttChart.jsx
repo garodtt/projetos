@@ -85,9 +85,10 @@ function buildArrowPath(x1, y1, x2, y2) {
     const midX = x1 + offset;
     return `M ${x1} ${y1} H ${midX} V ${y2} H ${x2}`;
   }
-  const midY = y1 <= y2 ? y1 - 14 : y1 + 14;
-  const safeX2 = Math.max(x2 - offset, x1 + offset);
-  return `M ${x1} ${y1} H ${x1 + offset} V ${midY} H ${safeX2} V ${y2} H ${x2}`;
+  // Sucessora começa colada (ou antes, com antecedência): desce até o vão
+  // entre as linhas, volta para a esquerda e entra pela ponta da barra.
+  const midY = (y1 + y2) / 2;
+  return `M ${x1} ${y1} H ${x1 + offset} V ${midY} H ${x2 - offset} V ${y2} H ${x2}`;
 }
 
 const DEFAULT_CALENDAR = {
@@ -140,7 +141,10 @@ export default function GanttChart({ tasks, dependencies, viewMode, rangeStart, 
     const map = {};
     tasks.forEach((t, idx) => {
       const left = daysBetweenDates(rangeStart, t.start_date) * dayWidth;
-      const widthDays = Math.max(daysBetweenDates(t.start_date, t.end_date), 0);
+      // Término = último dia trabalhado: a barra cobre até o fim desse dia.
+      // Duração 0 = marco (losango).
+      const isMilestoneTask = Number(t.duration_value) === 0;
+      const widthDays = isMilestoneTask ? 0 : Math.max(daysBetweenDates(t.start_date, t.end_date) + 1, 1);
       const width = widthDays * dayWidth;
       const rowTop = idx * ROW_HEIGHT;
       map[t.id] = {
@@ -221,15 +225,15 @@ export default function GanttChart({ tasks, dependencies, viewMode, rangeStart, 
             const hasActual = showActual && t.actual_start_date && t.actual_end_date;
             const plannedTop = hasActual ? bar.rowTop + 4 : bar.top;
             const plannedHeight = hasActual ? 14 : BAR_HEIGHT;
-            const plannedSegments = isMilestone ? [] : buildDaySegments(t.start_date, t.end_date, dayWidth, safeCalendar);
+            const plannedSegments = isMilestone ? [] : buildDaySegments(t.start_date, addDaysToDate(t.end_date, 1), dayWidth, safeCalendar);
 
             let actualBarPos = null;
             let actualSegments = [];
             if (hasActual) {
               const aLeft = daysBetweenDates(rangeStart, t.actual_start_date) * dayWidth;
-              const aWidthDays = Math.max(daysBetweenDates(t.actual_start_date, t.actual_end_date), 0);
+              const aWidthDays = Math.max(daysBetweenDates(t.actual_start_date, t.actual_end_date) + 1, 1);
               actualBarPos = { left: aLeft, width: aWidthDays * dayWidth, top: bar.rowTop + 4 + 14 + 2, height: 10 };
-              actualSegments = buildDaySegments(t.actual_start_date, t.actual_end_date, dayWidth, safeCalendar);
+              actualSegments = buildDaySegments(t.actual_start_date, addDaysToDate(t.actual_end_date, 1), dayWidth, safeCalendar);
             }
 
             return (

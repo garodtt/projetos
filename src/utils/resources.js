@@ -67,8 +67,9 @@ export function formatMoney(value) {
 // Duas tarefas [startA, endA) e [startB, endB) só se sobrepõem se cada uma
 // começar ANTES do término da outra — término é o dia seguinte ao último
 // dia ocupado, não um dia que a tarefa realmente usa.
+// Término inclusivo: dividir um dia já é conflito.
 export function rangesOverlap(startA, endA, startB, endB) {
-  return startA < endB && startB < endA;
+  return startA <= endB && startB <= endA;
 }
 
 // Não bloqueia nada — só serve pra EXIBIR (tela de Recursos, tela de
