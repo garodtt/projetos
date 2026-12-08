@@ -235,6 +235,8 @@ export const HELP_TOPICS = [
         'Quase toda exclusão mostra "Desfazer" na hora; depois, o item fica na Lixeira até ser excluído de vez.',
         'Esc fecha janelas; Ctrl + Enter salva em vários formulários (tarefa, card, checklist).',
         'O Cronograma geral (barra lateral) junta as tarefas de todos os projetos; em Ver projetos e pastas, cada pasta tem o seu cronograma.',
+        'No Cronograma geral, filtre por projetos ativos, arquivados ou todos; escolha projetos com busca e por pasta (botão "Todos os projetos"); e refine por pessoa, situação da tarefa (abertas, atrasadas, concluídas), período e nome. Os filtros ficam guardados para a próxima visita.',
+        'Em "Por projeto", cada projeto vira uma barra só, do início da primeira tarefa ao fim da última, com o percentual concluído: a visão do portfólio inteiro.',
         'No celular, o menu fica no botão ☰ do topo, com a busca e o sino ao lado.',
       ] },
     ],
