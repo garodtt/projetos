@@ -16,6 +16,43 @@
 --     da predecessora (+ atraso em dias, se houver).
 -- ------------------------------------------------------------
 
+
+-- Gatilho Cronograma -> Kanban na versão que não apaga a descrição do card
+-- quando a tarefa não tem descrição (bancos antigos ainda tinham a versão
+-- que gravava vazio e quebrava ao atualizar datas).
+create or replace function public.sync_schedule_to_kanban()
+returns trigger as $$
+declare
+  v_progress integer;
+begin
+  if NEW.checklist is distinct from OLD.checklist
+     or NEW.description is distinct from OLD.description
+     or NEW.priority is distinct from OLD.priority
+     or NEW.requester_name is distinct from OLD.requester_name
+     or NEW.end_date is distinct from OLD.end_date
+  then
+    v_progress := public.checklist_progress(NEW.checklist);
+    update public.versions
+    set checklist = NEW.checklist,
+        progress_percent = v_progress,
+        description = coalesce(NEW.description, description),
+        priority = coalesce(NEW.priority, priority),
+        requester_name = coalesce(NEW.requester_name, requester_name),
+        due_date = NEW.end_date
+    where schedule_task_id = NEW.id
+      and (
+        checklist is distinct from NEW.checklist
+        or progress_percent is distinct from v_progress
+        or description is distinct from coalesce(NEW.description, description)
+        or priority is distinct from coalesce(NEW.priority, priority)
+        or requester_name is distinct from coalesce(NEW.requester_name, requester_name)
+        or due_date is distinct from NEW.end_date
+      );
+  end if;
+  return NEW;
+end;
+$$ language plpgsql security definer;
+
 create or replace function public.easter_sunday(p_year int)
 returns date language plpgsql immutable as $$
 declare a int; b int; c int; d int; e int; f int; g int; h int; i int; k int; l int; m int; mo int; da int;
