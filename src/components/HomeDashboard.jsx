@@ -5,7 +5,6 @@ import { supabase } from '../lib/supabaseClient';
 import { useCurrentUser } from '../lib/currentUser';
 import { formatDate, localDateString, todayLocal } from '../utils/format';
 import { formatHours, formatMoney } from '../utils/resources';
-import Spinner from './Spinner';
 import {
   AlertTriangleIcon, CalendarRangeIcon, InboxIcon, MeetingIcon, GanttIcon, ArrowRightIcon, CompassIcon, ClockIcon, CircleCheckIcon,
 } from './icons/Icons';
@@ -175,7 +174,7 @@ export default function HomeDashboard({
     return { monthTotal, prevTotal, areas, weeks, overdue, upcoming, atRisk, activeProjects };
   }, [data]);
 
-  if (!data || !derived) return <div className="home"><Spinner /></div>;
+  if (!data || !derived) return <HomeSkeleton />;
 
   const now = new Date();
   const monthName = MONTHS[now.getMonth()];
@@ -443,5 +442,18 @@ function FirstSteps({ setup, isManager, onOpenResources, onNewProject, onOpenMyA
       </ol>
       <button type="button" className="first-steps-hide" onClick={hide}>Não mostrar mais</button>
     </section>
+  );
+}
+
+// Esqueleto no formato do painel enquanto os dados chegam.
+function HomeSkeleton() {
+  return (
+    <div className="home" aria-busy="true" aria-label="Carregando o painel">
+      <div className="sk sk-title" />
+      <div className="sk sk-sub" />
+      <div className="sk sk-hero" />
+      <div className="home-signals">{[0, 1, 2, 3].map(i => <div key={i} className="sk sk-signal" />)}</div>
+      <div className="home-grid"><div className="sk sk-panel" /><div className="sk sk-panel" /></div>
+    </div>
   );
 }

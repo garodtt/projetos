@@ -574,3 +574,13 @@ button.home-signal:hover { border-color: var(--ink-300); }
 .duplicate-summary strong { color: var(--text); }
 .duplicate-summary-off { display: block; margin-top: 6px; color: var(--text-3); font-size: 12.5px; }
 .form-error { color: var(--risk-ink); background: var(--risk-soft); border-radius: var(--radius-sm); padding: 8px 12px; font-size: 13.5px; margin: 8px 0 0; }
+
+/* Esqueleto de carregamento */
+.sk { background: linear-gradient(90deg, #e9edf1 0%, #f3f5f7 40%, #e9edf1 80%); background-size: 200% 100%; border-radius: var(--radius-lg); animation: sk-shine 1.4s ease-in-out infinite; }
+@keyframes sk-shine { from { background-position: 100% 0; } to { background-position: -100% 0; } }
+.sk-title { width: 280px; max-width: 70%; height: 34px; border-radius: 8px; margin-bottom: 10px; }
+.sk-sub { width: 420px; max-width: 90%; height: 16px; border-radius: 6px; margin-bottom: 24px; }
+.sk-hero { height: 200px; margin-bottom: 16px; }
+.sk-signal { height: 82px; }
+.sk-panel { height: 320px; }
+@media (prefers-reduced-motion: reduce) { .sk { animation: none; } }
