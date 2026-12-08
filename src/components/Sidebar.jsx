@@ -16,7 +16,7 @@ export default function Sidebar({
   projects, loading, pendingCounts, projectProgress, currentProjectId, onSelect, onNewProject,
   onOpenGlobalSchedule, onOpenFolderSchedule, isGlobalScheduleActive, activeFolderScheduleId,
   onOpenSearch, onOpenTrash, onOpenArchived, onOpenResources, onOpenConflicts, onOpenTeamHours,
-  onOpenHome, isHomeActive, onOpenHelp, onStartTour,
+  onOpenHome, isHomeActive, onOpenHelp, onStartTour, pendingAdjustments = 0,
   resourceConflictProjectIds, isAdmin, onOpenAdminPanel, canSeeCompletions, onOpenCompletions, userEmail, onLogout, onOpenMyAccount,
 }) {
   const showToast = useToast();
@@ -158,7 +158,10 @@ export default function Sidebar({
         <button className="sidebar-icon-btn" onClick={onOpenSearch} title="Buscar" aria-label="Buscar"><SearchIcon width={17} height={17} /></button>
         <button className="sidebar-icon-btn" onClick={onOpenTrash} title="Lixeira" aria-label="Lixeira"><TrashIcon width={17} height={17} /></button>
         <button className="sidebar-icon-btn" onClick={onOpenResources} title="Recursos" aria-label="Recursos"><UsersIcon width={17} height={17} /></button>
-        <button className="sidebar-icon-btn" onClick={onOpenTeamHours} title="Horas da equipe" aria-label="Horas da equipe"><ClockIcon width={17} height={17} /></button>
+        <button className="sidebar-icon-btn sidebar-icon-btn-badged" onClick={onOpenTeamHours} title="Horas da equipe" aria-label="Horas da equipe">
+          <ClockIcon width={17} height={17} />
+          {pendingAdjustments > 0 && <span className="sidebar-dot" />}
+        </button>
         <button className="sidebar-icon-btn" onClick={onOpenConflicts} title="Conflitos" aria-label="Conflitos"><AlertTriangleIcon width={17} height={17} /></button>
         {isAdmin && (
           <button className="sidebar-icon-btn" onClick={onOpenAdminPanel} title="Administração" aria-label="Administração"><SettingsIcon width={17} height={17} /></button>
@@ -209,6 +212,9 @@ export default function Sidebar({
           </button>
           <button className="sidebar-icon-row-btn sidebar-schedule-general-btn" data-tour="team-hours" onClick={onOpenTeamHours}>
             <ClockIcon width={16} height={16} /> Horas da equipe
+            {pendingAdjustments > 0 && (
+              <span className="sidebar-count-badge" title={pendingAdjustments + ' ajuste(s) de horas esperando aprovação'}>{pendingAdjustments}</span>
+            )}
           </button>
         </nav>
 

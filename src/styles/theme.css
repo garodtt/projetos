@@ -464,3 +464,7 @@ button.home-signal:hover { border-color: var(--ink-300); }
 .modal select, .modal input:not([type="checkbox"]):not([type="color"]):not([type="radio"]):not([type="file"]) { height: 38px; }
 .modal .version-checklist-add-row button { height: 38px; }
 .help-modal input { height: auto !important; }
+
+.sidebar-count-badge { margin-left: auto; background: var(--wait); color: var(--ink-900); font-size: 11px; font-weight: 700; border-radius: 99px; padding: 1px 7px; line-height: 1.5; }
+.sidebar-icon-btn-badged { position: relative; }
+.sidebar-dot { position: absolute; top: 6px; right: 7px; width: 8px; height: 8px; border-radius: 50%; background: var(--wait); box-shadow: 0 0 0 2px var(--ink-800); }

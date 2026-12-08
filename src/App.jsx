@@ -69,6 +69,7 @@ export default function App() {
   const [completionsOpen, setCompletionsOpen] = useState(false);
   const [teamHoursOpen, setTeamHoursOpen] = useState(false);
   const [helpTopic, setHelpTopic] = useState(null);
+  const [pendingAdjustments, setPendingAdjustments] = useState(0);
   const [currentUserRole, setCurrentUserRole] = useState(null);
 
   const [mainView, setMainView] = useState(() => {
@@ -141,6 +142,15 @@ export default function App() {
     else localStorage.removeItem(ACTIVE_TAB_KEY);
   }, [activeProjectId]);
   useEffect(() => { localStorage.setItem(MAIN_VIEW_KEY, mainView); }, [mainView]);
+
+  // Aviso para gestores: ajustes de horas esperando aprovação (badge na
+  // barra lateral). Recarrega ao fechar a tela de Horas da equipe.
+  const refreshPendingAdjustments = useCallback(async () => {
+    if (currentUserRole !== 'admin' && currentUserRole !== 'coordenador') { setPendingAdjustments(0); return; }
+    const { count } = await supabase.from('hour_adjustments').select('id', { count: 'exact', head: true }).eq('status', 'pendente');
+    setPendingAdjustments(count || 0);
+  }, [currentUserRole]);
+  useEffect(() => { if (session) refreshPendingAdjustments(); }, [session, refreshPendingAdjustments]);
 
   // Tour guiado (carregado só quando usado) e central de ajuda.
   const isManagerRole = currentUserRole === 'admin' || currentUserRole === 'coordenador';
@@ -297,6 +307,7 @@ export default function App() {
         onOpenHelp={() => setHelpTopic('inicio')}
         onStartTour={() => startTour('geral')}
         onOpenTeamHours={() => setTeamHoursOpen(true)}
+        pendingAdjustments={pendingAdjustments}
         onOpenConflicts={() => setConflictsModalOpen(true)}
         isAdmin={currentUserRole === 'admin'}
         onOpenAdminPanel={() => setAdminPanelOpen(true)}
@@ -433,7 +444,7 @@ export default function App() {
       {teamHoursOpen && (
         <ModalSuspense><TeamHoursModal
           initialProjectId={mainView === 'projectTabs' ? (activeProjectId || '') : ''}
-          onClose={() => setTeamHoursOpen(false)}
+          onClose={() => { setTeamHoursOpen(false); refreshPendingAdjustments(); }}
         /></ModalSuspense>
       )}
 

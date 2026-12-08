@@ -3,7 +3,7 @@ import { supabase } from '../lib/supabaseClient';
 const ProjectModal = lazy(() => import('./ProjectModal'));
 const ProjectVersionModal = lazy(() => import('./ProjectVersionModal'));
 import ProjectHistoryTab from './ProjectHistoryTab';
-import { FileTextIcon, HistoryIcon, MeetingIcon, KanbanIcon, GanttIcon } from './icons/Icons';
+import { FileTextIcon, HistoryIcon, MeetingIcon, KanbanIcon, GanttIcon, PrinterIcon } from './icons/Icons';
 import ActivitiesTab from './activities/ActivitiesTab';
 import TasksTab from './tasks/TasksTab';
 import ScheduleTab from './schedule/ScheduleTab';
@@ -25,6 +25,7 @@ export default function ProjectView({
   const [taskRefreshTick, setTaskRefreshTick] = useState(0);
   const [versionModalOpen, setVersionModalOpen] = useState(false);
   const [projectModalOpen, setProjectModalOpen] = useState(false);
+  const [generatingReport, setGeneratingReport] = useState(false);
 
   const bumpTaskRefresh = useCallback(() => setTaskRefreshTick(t => t + 1), []);
 
@@ -76,6 +77,19 @@ export default function ProjectView({
             </button>
           </div>
           <div className="project-header-actions" data-tour="project-actions">
+            <button
+              className="secondary"
+              disabled={generatingReport}
+              title="Relatório de status em PDF (andamento, horas, atrasos, próximas entregas e reuniões)"
+              onClick={async () => {
+                setGeneratingReport(true);
+                const { exportProjectReportPdf } = await import('../utils/projectReport');
+                await exportProjectReportPdf(projectId, { includeCost: currentUserRole === 'admin' || currentUserRole === 'coordenador' });
+                setGeneratingReport(false);
+              }}
+            >
+              <PrinterIcon width={15} /> {generatingReport ? 'Gerando…' : 'Relatório'}
+            </button>
             <button className="secondary" onClick={() => setProjectModalOpen(true)}><FileTextIcon width={15} /> Resumo do projeto</button>
           </div>
         </div>
