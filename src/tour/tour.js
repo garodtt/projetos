@@ -140,7 +140,7 @@ function projeto({ isManager }) {
     },
     {
       element: '[data-tour="project-actions"]',
-      popover: { title: 'Resumo do projeto', description: 'Descrição, orçamento de horas, previsto × realizado' + (isManager ? ', custo e a equipe fixa do projeto (quem aparece primeiro nos seletores).' : ' e a equipe do projeto.') },
+      popover: { title: 'Relatório, resumo e duplicar', description: 'Relatório gera o PDF de status. Resumo do projeto mostra descrição, orçamento de horas, previsto × realizado' + (isManager ? ', custo e a equipe fixa (quem aparece primeiro nos seletores).' : ' e a equipe.') + ' Duplicar cria um projeto novo usando este como modelo, com o cronograma nas novas datas.' },
     },
   ];
 }

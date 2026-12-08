@@ -563,3 +563,14 @@ button.home-signal:hover { border-color: var(--ink-300); }
 .first-steps-hide:hover { color: var(--text); background: var(--surface-2); }
 .sidebar-kbd { margin-left: auto; font-family: var(--font); font-size: 10.5px; color: var(--ink-300); border: 1px solid var(--ink-600); border-radius: 4px; padding: 1px 5px; }
 @media (max-width: 600px) { .home-done-label { display: none; } .home-done-btn { padding: 8px; } }
+.tab-btn { white-space: nowrap; flex-shrink: 0; }
+@media (max-width: 768px) { .tabs { overflow-x: auto; scrollbar-width: none; -webkit-overflow-scrolling: touch; } .tabs::-webkit-scrollbar { display: none; } }
+
+/* Duplicar projeto */
+.duplicate-modal { width: min(520px, 94vw); }
+.duplicate-modal h3 { display: flex; align-items: center; gap: 8px; }
+.modal-intro { color: var(--text-2); font-size: 14px; line-height: 1.5; margin: 0 0 16px; }
+.duplicate-summary { background: var(--surface-2); border: 1px solid var(--line); border-radius: var(--radius-sm); padding: 12px 14px; font-size: 13.5px; line-height: 1.5; color: var(--text-2); margin: 4px 0 8px; }
+.duplicate-summary strong { color: var(--text); }
+.duplicate-summary-off { display: block; margin-top: 6px; color: var(--text-3); font-size: 12.5px; }
+.form-error { color: var(--risk-ink); background: var(--risk-soft); border-radius: var(--radius-sm); padding: 8px 12px; font-size: 13.5px; margin: 8px 0 0; }

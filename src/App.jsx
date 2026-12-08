@@ -30,6 +30,7 @@ const HelpCenterModal = lazy(() => import('./components/HelpCenterModal'));
 
 import { computeAllConflicts } from './utils/resources';
 import { showAlert } from './utils/dialog';
+import { useToast } from './components/Toast';
 
 const OPEN_TABS_KEY = 'gp_open_project_tabs';
 const ACTIVE_TAB_KEY = 'gp_active_project_tab';
@@ -59,6 +60,7 @@ export default function App() {
     try { return localStorage.getItem(ACTIVE_TAB_KEY) || null; } catch { return null; }
   });
   const [jumpRequest, setJumpRequest] = useState(null);
+  const showToastGlobal = useToast();
   const [navOpen, setNavOpen] = useState(false); // gaveta do menu no celular
   const isMobile = useMediaQuery('(max-width: 768px)');
   const [projectModalOpen, setProjectModalOpen] = useState(false);
@@ -297,6 +299,14 @@ export default function App() {
     setTimeout(() => setNavOpen(false), 0);
   }
 
+  async function handleProjectDuplicated(newId, newName) {
+    await loadProjects();
+    selectProject(newId, 'schedule');
+    refreshCardAggregates();
+    refreshConflicts();
+    showToastGlobal(`Projeto “${newName}” criado a partir do modelo`);
+  }
+
   const showingHome = mainView === 'home' || (mainView === 'projectTabs' && openProjectIds.length === 0);
   const mobileTitle = showingHome ? 'Início'
     : mainView === 'combinedSchedule' ? 'Cronograma geral'
@@ -424,6 +434,7 @@ export default function App() {
                 onResourcesChanged={refreshConflicts}
                 onProjectSaved={loadProjects}
                 onProjectDeleted={handleProjectDeletedFromTab}
+                onProjectDuplicated={handleProjectDuplicated}
                 globalTaskRefreshTick={globalTaskRefreshTick}
               />
             ))}

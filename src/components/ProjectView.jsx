@@ -2,8 +2,9 @@ import { lazy, useState, useEffect, useCallback } from 'react';
 import { supabase } from '../lib/supabaseClient';
 const ProjectModal = lazy(() => import('./ProjectModal'));
 const ProjectVersionModal = lazy(() => import('./ProjectVersionModal'));
+const DuplicateProjectModal = lazy(() => import('./DuplicateProjectModal'));
 import ProjectHistoryTab from './ProjectHistoryTab';
-import { FileTextIcon, HistoryIcon, MeetingIcon, KanbanIcon, GanttIcon, PrinterIcon } from './icons/Icons';
+import { FileTextIcon, HistoryIcon, MeetingIcon, KanbanIcon, GanttIcon, PrinterIcon, CopyIcon } from './icons/Icons';
 import ActivitiesTab from './activities/ActivitiesTab';
 import TasksTab from './tasks/TasksTab';
 import ScheduleTab from './schedule/ScheduleTab';
@@ -17,7 +18,7 @@ import ModalSuspense from './ModalSuspense';
 export default function ProjectView({
   projectId, isActive, currentUserRole, currentUserId,
   jumpRequest, onDataChanged, onResourcesChanged,
-  onProjectSaved, onProjectDeleted, globalTaskRefreshTick,
+  onProjectSaved, onProjectDeleted, onProjectDuplicated, globalTaskRefreshTick,
 }) {
   const [currentProject, setCurrentProject] = useState(null);
   const [projectLoading, setProjectLoading] = useState(true);
@@ -26,6 +27,7 @@ export default function ProjectView({
   const [versionModalOpen, setVersionModalOpen] = useState(false);
   const [projectModalOpen, setProjectModalOpen] = useState(false);
   const [generatingReport, setGeneratingReport] = useState(false);
+  const [duplicateOpen, setDuplicateOpen] = useState(false);
 
   const bumpTaskRefresh = useCallback(() => setTaskRefreshTick(t => t + 1), []);
 
@@ -91,6 +93,7 @@ export default function ProjectView({
               <PrinterIcon width={15} /> {generatingReport ? 'Gerando…' : 'Relatório'}
             </button>
             <button className="secondary" onClick={() => setProjectModalOpen(true)}><FileTextIcon width={15} /> Resumo do projeto</button>
+            <button className="secondary" onClick={() => setDuplicateOpen(true)} title="Criar um projeto novo usando este como modelo"><CopyIcon width={15} /> Duplicar</button>
           </div>
         </div>
         {currentProject.description && <p className="project-description">{currentProject.description}</p>}
@@ -142,6 +145,14 @@ export default function ProjectView({
           onClose={() => setProjectModalOpen(false)}
           onSaved={handleSaved}
           onDeleted={handleDeleted}
+        /></ModalSuspense>
+      )}
+
+      {duplicateOpen && (
+        <ModalSuspense><DuplicateProjectModal
+          project={currentProject}
+          onClose={() => setDuplicateOpen(false)}
+          onDuplicated={(newId, newName) => { setDuplicateOpen(false); onProjectDuplicated?.(newId, newName); }}
         /></ModalSuspense>
       )}
 
