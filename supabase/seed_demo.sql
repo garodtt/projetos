@@ -22,19 +22,6 @@
 
 begin;
 
--- A migração (ou o schema.sql novo) precisa ter rodado antes deste arquivo.
-do $$
-declare
-  v_missing text;
-begin
-  select string_agg(t, ', ') into v_missing
-  from unnest(array['work_areas', 'time_entries', 'project_members', 'hour_adjustments', 'hour_closures', 'activity_participants']) t
-  where to_regclass('public.' || t) is null;
-  if v_missing is not null then
-    raise exception 'Faltam tabelas da migração (%). Rode primeiro supabase/migrations/2026-12-07_horas_equipe_e_melhorias.sql e só depois este seed.', v_missing;
-  end if;
-end $$;
-
 -- Este script depende do schema novo. Se a migração ainda não foi rodada,
 -- para aqui com uma mensagem clara (nada é apagado).
 do $$
