@@ -99,19 +99,19 @@ export default function ProjectPickerModal({
         </div>
 
         <div className="project-picker-filters">
-          <div className="sidebar-filter-row project-picker-search">
-            <SearchIcon width={13} height={13} className="sidebar-filter-icon" />
+          <label className="cs-search project-picker-search">
+            <SearchIcon width={15} height={15} />
             <input
-              type="text"
-              className="sidebar-filter-input"
-              placeholder="Buscar pasta ou projeto..."
+              type="search"
+              placeholder="Buscar pasta ou projeto"
               value={filterText}
               onChange={e => setFilterText(e.target.value)}
+              aria-label="Buscar pasta ou projeto"
               autoFocus
             />
-          </div>
+          </label>
           {areaOptions.length > 0 && (
-            <select className="project-picker-area-select" value={areaFilter} onChange={e => setAreaFilter(e.target.value)}>
+            <select className="cs-select project-picker-area-select" aria-label="Área de acesso" value={areaFilter} onChange={e => setAreaFilter(e.target.value)}>
               <option value="">Todas as áreas</option>
               {areaOptions.map(a => <option key={a.id} value={a.id}>{a.name}</option>)}
             </select>

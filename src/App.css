@@ -20,10 +20,6 @@
 .sidebar-filter-input::placeholder { color:#9ca3af; }
 .sidebar-filter-input:focus { outline:none; }
 .project-picker-modal { display:flex; flex-direction:column; max-height:80vh; }
-.project-picker-search { background:var(--surface-2); }
-.project-picker-search .sidebar-filter-icon { color:#888; }
-.project-picker-search .sidebar-filter-input { color:#1f2937; }
-.project-picker-search .sidebar-filter-input::placeholder { color:#999; }
 .project-picker-list { overflow-y:auto; flex:1; margin:8px 0; }
 .project-picker-folder { margin-bottom:10px; }
 .project-picker-header { display:flex; align-items:center; justify-content:space-between; gap:8px; margin-bottom:2px; }

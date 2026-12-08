@@ -770,3 +770,6 @@ button.home-signal:hover { border-color: var(--ink-300); }
 /* Barra lateral fixa numa camada acima do conteúdo (cabeçalhos fixos do
    Gantt, gráficos), para nada do conteúdo passar por cima dela. */
 @media (min-width: 769px) { .sidebar { z-index: 30; } }
+.project-picker-filters { display: flex; gap: 8px; align-items: center; margin-bottom: 12px; }
+.project-picker-filters .project-picker-search { flex: 1; min-width: 0; height: 38px; }
+.project-picker-filters .cs-select { height: 38px; flex-shrink: 0; }
