@@ -477,8 +477,8 @@ begin
   values
     ((select id from public.projects where name = 'Migração para Nuvem'), seed_demo_tmp.res('Bruno Ferreira'), 6, seed_demo_tmp.bd(-8),
      'Plantão na janela de migração do banco CRM (madrugada).', 'aprovado', 'Plantão combinado com a diretoria.'),
-    ((select id from public.projects where name = 'TESTE'), seed_demo_tmp.res('João Silva'), -1, seed_demo_tmp.bd(-5),
-     'Correção: 1h da tarefa de cadastro foi usada em outro projeto.', 'aprovado', null),
+    ((select id from public.projects where name = 'Portal do Cliente ACME'), seed_demo_tmp.res('Pedro Almeida'), -2, seed_demo_tmp.bd(-5),
+     'Correção: 2h da API de pedidos foram usadas na Migração para Nuvem.', 'aprovado', null),
     ((select id from public.projects where name = 'Dashboard BI Comercial'), seed_demo_tmp.res('Ana Beatriz Lima'), 10, seed_demo_tmp.bd(-9),
      'Horas extras de modelagem.', 'reprovado', 'Já estão contadas na tarefa de ETL.');
 end $$;
