@@ -22,6 +22,19 @@
 
 begin;
 
+-- Este script depende do schema novo. Se a migração ainda não foi rodada,
+-- para aqui com uma mensagem clara (nada é apagado).
+do $$
+declare v_missing text;
+begin
+  select string_agg(t, ', ') into v_missing
+  from unnest(array['work_areas', 'time_entries', 'project_members', 'hour_adjustments', 'hour_closures', 'activity_participants']) t
+  where to_regclass('public.' || t) is null;
+  if v_missing is not null then
+    raise exception 'Rode primeiro supabase/migrations/2026-12-07_horas_equipe_e_melhorias.sql (faltam as tabelas: %). Nenhum dado foi alterado.', v_missing;
+  end if;
+end $$;
+
 -- Seu usuário (troque o e-mail). As ações do script ficam registradas em
 -- nome dele, e ele precisa ser admin pra aprovar os ajustes de exemplo.
 create temp table seed_user on commit drop as
