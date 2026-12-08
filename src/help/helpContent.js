@@ -145,6 +145,10 @@ export const HELP_TOPICS = [
       { p: '"Exportar CSV" gera uma planilha que abre direto no Excel.' },
       { h: 'Minhas horas' },
       { p: 'Em Minha conta (seu e-mail, no rodapé da barra lateral) ficam as suas horas no mês e no total, por projeto.' },
+      { h: 'Ligar o seu login à sua pessoa' },
+      { p: 'Em Minha conta › Você na equipe, escolha quem é você na lista e clique em Vincular. Sem esse vínculo o Início não mostra Minhas tarefas, os avisos não chegam e as suas horas não aparecem. Dá para desvincular ali mesmo.' },
+      { h: 'Modo escuro' },
+      { p: 'Em Minha conta › Aparência escolha Claro, Escuro ou Automático (segue o modo do aparelho). A escolha acompanha o seu login em qualquer computador. O botão de lua/sol ao lado de Sair, na barra lateral, troca na hora.' },
     ],
   },
   {

@@ -114,6 +114,13 @@ export default function HomeDashboard({
     return () => { cancelled = true; };
   }, [userId, isManager, reloadTick, homeReloadKey]);
 
+  // Outra tela mudou dados (ex.: vínculo em Minha conta): recarrega o painel.
+  useEffect(() => {
+    const on = () => setReloadTick(t => t + 1);
+    window.addEventListener('gp:data-changed', on);
+    return () => window.removeEventListener('gp:data-changed', on);
+  }, []);
+
   async function setTaskDone(task, done) {
     setBusyTaskId(task.id);
     const { error } = await supabase.from('schedule_tasks')
@@ -122,7 +129,7 @@ export default function HomeDashboard({
     if (error) { showToast('Não foi possível atualizar a tarefa: ' + error.message, { variant: 'error' }); return; }
     setReloadTick(t => t + 1);
     onTasksChanged?.();
-    window.dispatchEvent(new CustomEvent('gp:data-changed'));
+    window.dispatchEvent(new CustomEvent('gp:notifications-refresh'));
     if (done) {
       showToast(
         task.my_hours > 0
@@ -286,14 +293,15 @@ export default function HomeDashboard({
           <div className="home-chart">
             <ResponsiveContainer width="100%" height={300}>
               <BarChart data={derived.weeks} margin={{ top: 8, right: 4, left: -18, bottom: 0 }}>
-                <CartesianGrid vertical={false} stroke="#e8ecf0" />
-                <XAxis dataKey="label" tick={{ fontSize: 12, fill: '#7d8ea0' }} axisLine={false} tickLine={false} />
-                <YAxis tick={{ fontSize: 12, fill: '#7d8ea0' }} axisLine={false} tickLine={false} allowDecimals={false} />
+                <CartesianGrid vertical={false} stroke="var(--line)" />
+                <XAxis dataKey="label" tick={{ fontSize: 12, fill: 'var(--text-3)' }} axisLine={false} tickLine={false} />
+                <YAxis tick={{ fontSize: 12, fill: 'var(--text-3)' }} axisLine={false} tickLine={false} allowDecimals={false} />
                 <Tooltip
-                  cursor={{ fill: 'rgba(29,43,58,.05)' }}
+                  cursor={{ fill: 'rgba(125,142,160,.12)' }}
                   formatter={(v, name) => [formatHours(v), { tarefa: 'Tarefas', reuniao: 'Reuniões', ajuste: 'Ajustes' }[name]]}
                   labelFormatter={l => 'Semana de ' + l}
-                  contentStyle={{ borderRadius: 8, border: '1px solid #e2e6eb', fontFamily: 'var(--font)', fontSize: 13 }}
+                  contentStyle={{ borderRadius: 8, border: '1px solid var(--line)', background: 'var(--surface)', color: 'var(--text)', fontFamily: 'var(--font)', fontSize: 13 }}
+                  labelStyle={{ color: 'var(--text)' }}
                 />
                 <Legend formatter={v => ({ tarefa: 'Tarefas', reuniao: 'Reuniões', ajuste: 'Ajustes' }[v])} iconType="circle" iconSize={8} wrapperStyle={{ fontSize: 12 }} />
                 <Bar dataKey="tarefa" stackId="h" fill={SOURCE_COLORS.tarefa} radius={[0, 0, 0, 0]} />

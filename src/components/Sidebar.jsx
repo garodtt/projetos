@@ -6,8 +6,9 @@ import ProjectPickerModal from './ProjectPickerModal';
 import {
   FolderIcon, CalendarIcon, SearchIcon, TrashIcon, UsersIcon, AlertTriangleIcon,
   SettingsIcon, ArchiveIcon, UserCircleIcon, PlusIcon, CheckSquareIcon,
-  ChevronIcon, LogOutIcon, ClockIcon, DashboardIcon, HelpIcon, CompassIcon,
+  ChevronIcon, LogOutIcon, ClockIcon, DashboardIcon, HelpIcon, CompassIcon, MoonIcon, SunIcon,
 } from './icons/Icons';
+import { isDarkNow, setThemePref } from '../utils/theme';
 import { showAlert } from '../utils/dialog';
 import useMediaQuery from '../hooks/useMediaQuery';
 import NotificationsBell from './NotificationsBell';
@@ -31,6 +32,24 @@ export default function Sidebar({
   });
   // No celular o menu vira uma gaveta e sempre abre completo.
   const isMobile = useMediaQuery('(max-width: 768px)');
+  const [dark, setDark] = useState(isDarkNow);
+  useEffect(() => {
+    const onTheme = e => setDark(e.detail === 'dark');
+    window.addEventListener('gp:theme', onTheme);
+    return () => window.removeEventListener('gp:theme', onTheme);
+  }, []);
+  const themeToggle = (
+    <button
+      type="button"
+      data-keep-nav
+      className="sidebar-theme-btn"
+      onClick={() => setThemePref(dark ? 'claro' : 'escuro')}
+      title={dark ? 'Mudar para o modo claro' : 'Mudar para o modo escuro'}
+      aria-label={dark ? 'Mudar para o modo claro' : 'Mudar para o modo escuro'}
+    >
+      {dark ? <SunIcon width={15} /> : <MoonIcon width={15} />}
+    </button>
+  );
   const collapsed = collapsedPref && !isMobile;
 
   function toggleCollapsed() {
@@ -178,6 +197,7 @@ export default function Sidebar({
 
         <div className="sidebar-collapsed-spacer" />
 
+        {themeToggle}
         <button className="sidebar-icon-btn" onClick={onOpenHelp} title="Ajuda" aria-label="Ajuda"><HelpIcon width={17} height={17} /></button>
         {userEmail && (
           <button className="sidebar-icon-btn" onClick={onOpenMyAccount} title={userEmail} aria-label="Minha conta"><UserCircleIcon width={17} height={17} /></button>
@@ -293,6 +313,7 @@ export default function Sidebar({
           <button className="sidebar-user-email" title="Minha conta" onClick={onOpenMyAccount}>
             <UserCircleIcon width={15} height={15} /> <span className="sidebar-user-email-text">{userEmail}</span>
           </button>
+          {themeToggle}
           <button className="sidebar-logout-btn" onClick={onLogout}>Sair</button>
         </div>
       )}

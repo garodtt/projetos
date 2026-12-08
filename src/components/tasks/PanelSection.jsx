@@ -228,6 +228,7 @@ export default function PanelSection({ projectId }) {
                     height: resizable ? (item.height || 200) : undefined,
                     zIndex: item.z_index ?? 0,
                     background: item.type === 'nota' ? (item.note_color || '#fef08a') : undefined,
+                    color: item.type === 'nota' ? '#1d2b3a' : undefined,
                   }}
                 >
                   <div className="panel-item-handle" onPointerDown={e => handleHandlePointerDown(e, item)}>

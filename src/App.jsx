@@ -8,6 +8,7 @@ import { XIcon, MenuIcon, SearchIcon } from './components/icons/Icons';
 import ErrorBoundary from './components/ErrorBoundary';
 import NotificationsBell from './components/NotificationsBell';
 import useMediaQuery from './hooks/useMediaQuery';
+import { adoptProfileTheme } from './utils/theme';
 import Spinner from './components/Spinner';
 import { CurrentUserProvider } from './lib/currentUser';
 import ModalSuspense, { InlineSuspense } from './components/ModalSuspense';
@@ -120,11 +121,12 @@ export default function App() {
   }, []);
 
   useEffect(() => {
-    supabase.auth.getSession().then(({ data }) => setSession(data.session));
+    supabase.auth.getSession().then(({ data }) => { setSession(data.session); adoptProfileTheme(data.session?.user); });
     const { data: listener } = supabase.auth.onAuthStateChange((event, newSession) => {
       // O link do e-mail de redefinição loga a pessoa temporariamente — sem
       // esse flag, ela cairia direto no app em vez de definir a senha nova.
       if (event === 'PASSWORD_RECOVERY') setPasswordRecovery(true);
+      if (event === 'SIGNED_IN') adoptProfileTheme(newSession?.user);
       setSession(newSession);
     });
     return () => listener.subscription.unsubscribe();

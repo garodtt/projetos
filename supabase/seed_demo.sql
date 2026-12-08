@@ -10,7 +10,8 @@
 -- Como usar (Supabase → SQL Editor):
 --   1. O banco já precisa ter o schema.sql (ou a migração) aplicado.
 --   2. Crie seu usuário em Authentication → Users e entre no app uma vez.
---   3. Troque o e-mail na linha marcada com  <<< SEU E-MAIL  abaixo.
+--   3. Troque o e-mail na linha marcada com  <<< SEU E-MAIL  abaixo
+--      (se esquecer, ele usa o primeiro admin do sistema).
 --      Esse usuário vira admin, ganha acesso às novas áreas de acesso e
 --      fica vinculado à gerente de projetos "Mariana Costa" — assim, as
 --      reuniões que você criar já entram com você como participante.
@@ -48,8 +49,18 @@ end $$;
 drop schema if exists seed_demo_tmp cascade;
 create schema seed_demo_tmp;
 
+-- Quem vira a "Mariana Costa" da demonstração: o e-mail abaixo; se ele não
+-- for encontrado (ou ficou o de exemplo), o primeiro admin; se não houver
+-- admin, o único/primeiro usuário cadastrado.
 create table seed_demo_tmp.seed_user as
-select id from public.user_profiles where lower(email) = lower('seu-email@empresa.com')   -- <<< SEU E-MAIL
+select id, email from (
+  select id, email, 1 as pri from public.user_profiles where lower(email) = lower('seu-email@empresa.com')   -- <<< SEU E-MAIL
+  union all
+  select id, email, 2 from public.user_profiles where role = 'admin' and disabled_at is null
+  union all
+  select id, email, 3 from public.user_profiles where disabled_at is null
+) u
+order by pri, email
 limit 1;
 
 -- "Age como" o seu usuário dentro do comando atual: carimba criado_por e
@@ -69,9 +80,10 @@ do $$
 declare v_user uuid := (select id from seed_demo_tmp.seed_user);
 begin
   if v_user is null then
-    raise notice 'Usuário não encontrado em user_profiles — a demonstração será criada sem vínculo com o seu login e sem ajustes aprovados. Troque o e-mail e rode de novo.';
+    raise notice 'Nenhum usuário em user_profiles — entre no app uma vez e rode de novo. A demonstração será criada sem vínculo com login.';
     return;
   end if;
+  raise notice 'Login usado na demonstração (vira admin e a "Mariana Costa"): %', (select email from seed_demo_tmp.seed_user);
   update public.user_profiles set role = 'admin', disabled_at = null where id = v_user;
 end $$;
 

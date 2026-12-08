@@ -7,6 +7,8 @@ import { formatDate, todayLocal } from '../utils/format';
 import { COMPLEXITY_LABEL } from '../constants';
 import { formatHours } from '../utils/resources';
 import { UserCircleIcon } from './icons/Icons';
+import ThemePicker from './ThemePicker';
+import MyResourceLink from './MyResourceLink';
 
 const COMPLEXITY_ORDER = { grande: 3, media: 2, minima: 1 };
 const SOURCE_LABEL = { tarefa: 'Tarefa', reuniao: 'Reunião', ajuste: 'Ajuste' };
@@ -21,6 +23,7 @@ export default function MyAccountModal({ session, currentUserRole, onClose }) {
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState('');
   const [myHours, setMyHours] = useState(null);
+  const [hoursReload, setHoursReload] = useState(0);
 
   useModalShortcuts(onClose, newPassword && confirmPassword ? handleChangePassword : null);
 
@@ -72,7 +75,7 @@ export default function MyAccountModal({ session, currentUserRole, onClose }) {
       setMyHours({ resource: me, entries: entries || [], byProject, monthTotal, total });
     }
     loadHours();
-  }, [session.user.id]);
+  }, [session.user.id, hoursReload]);
 
   async function handleChangePassword(e) {
     e.preventDefault();
@@ -109,6 +112,21 @@ export default function MyAccountModal({ session, currentUserRole, onClose }) {
         ) : (
           <p className="version-column-hint">Nenhuma área atribuída ainda — peça pra um administrador te atribuir uma.</p>
         )}
+
+        <hr className="my-account-divider" />
+
+        <h4 className="admin-section-title">Você na equipe</h4>
+        <MyResourceLink
+          userId={session.user.id}
+          isManager={currentUserRole === 'admin' || currentUserRole === 'coordenador'}
+          onChanged={() => setHoursReload(t => t + 1)}
+        />
+
+        <hr className="my-account-divider" />
+
+                <h4 className="admin-section-title">Aparência</h4>
+        <p className="version-column-hint">Vale para este login em qualquer computador.</p>
+        <ThemePicker />
 
         <hr className="my-account-divider" />
 

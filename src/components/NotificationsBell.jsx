@@ -137,7 +137,8 @@ export default function NotificationsBell({ onOpenProject, onOpenTeamHours, vari
     const onFocus = () => refresh();
     window.addEventListener('focus', onFocus);
     window.addEventListener('gp:data-changed', onFocus);
-    return () => { clearInterval(t); window.removeEventListener('focus', onFocus); window.removeEventListener('gp:data-changed', onFocus); };
+    window.addEventListener('gp:notifications-refresh', onFocus);
+    return () => { clearInterval(t); window.removeEventListener('focus', onFocus); window.removeEventListener('gp:data-changed', onFocus); window.removeEventListener('gp:notifications-refresh', onFocus); };
   }, [refresh]);
 
   useEffect(() => {

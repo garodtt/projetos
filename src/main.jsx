@@ -10,6 +10,9 @@ import '@fontsource/ibm-plex-sans/700.css';
 import './index.css';
 import './App.css';
 import './styles/theme.css';
+import { applyTheme } from './utils/theme';
+
+applyTheme();
 
 ReactDOM.createRoot(document.getElementById('root')).render(
   <React.StrictMode>

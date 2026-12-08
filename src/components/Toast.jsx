@@ -1,3 +1,4 @@
+import { useEffect, useState } from 'react';
 import { Toaster, toast } from 'sonner';
 
 // Avisos rápidos (sonner). Mantém a mesma API de antes:
@@ -14,10 +15,16 @@ function showToast(message, options = {}) {
 }
 
 export function ToastProvider({ children }) {
+  const [theme, setTheme] = useState(() => (document.documentElement.dataset.theme === 'dark' ? 'dark' : 'light'));
+  useEffect(() => {
+    const on = e => setTheme(e.detail);
+    window.addEventListener('gp:theme', on);
+    return () => window.removeEventListener('gp:theme', on);
+  }, []);
   return (
     <>
       {children}
-      <Toaster position="bottom-right" richColors closeButton toastOptions={{ style: { fontFamily: 'var(--font)' } }} />
+      <Toaster theme={theme} position="bottom-right" richColors closeButton toastOptions={{ style: { fontFamily: 'var(--font)' } }} />
     </>
   );
 }
