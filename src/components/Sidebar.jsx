@@ -7,7 +7,7 @@ import ProjectPickerModal from './ProjectPickerModal';
 import {
   FolderIcon, CalendarIcon, SearchIcon, TrashIcon, UsersIcon, AlertTriangleIcon,
   SettingsIcon, ArchiveIcon, UserCircleIcon, PlusIcon, CheckSquareIcon,
-  ChevronIcon, LogOutIcon, ClockIcon, DashboardIcon, HelpIcon, CompassIcon, MoonIcon, SunIcon,
+  ChevronIcon, LogOutIcon, ClockIcon, DashboardIcon, HelpIcon, MoonIcon, SunIcon,
 } from './icons/Icons';
 import { isDarkNow, setThemePref } from '../utils/theme';
 import { showAlert } from '../utils/dialog';
@@ -20,7 +20,7 @@ export default function Sidebar({
   projects, loading, pendingCounts, projectProgress, currentProjectId, onSelect, onNewProject,
   onOpenGlobalSchedule, onOpenFolderSchedule, isGlobalScheduleActive, activeFolderScheduleId,
   onOpenSearch, onOpenTrash, onOpenArchived, onOpenResources, onOpenConflicts, onOpenTeamHours,
-  onOpenHome, isHomeActive, onOpenHelp, onStartTour, pendingAdjustments = 0,
+  onOpenHome, isHomeActive, onOpenHelp, pendingAdjustments = 0,
   resourceConflictProjectIds, isAdmin, onOpenAdminPanel, canSeeCompletions, onOpenCompletions, userEmail, onLogout, onOpenMyAccount,
 }) {
   const showToast = useToast();
@@ -305,8 +305,7 @@ export default function Sidebar({
       <div className="sidebar-collapsed-spacer" />
 
       <div className="sidebar-help-row" data-tour="help">
-        <button className="sidebar-icon-row-btn" onClick={onOpenHelp}><HelpIcon width={16} height={16} /> Ajuda</button>
-        <button className="sidebar-icon-row-btn" onClick={onStartTour} title="Fazer o tour guiado"><CompassIcon width={16} height={16} /> Tour</button>
+        <button className="sidebar-icon-row-btn" onClick={onOpenHelp} title="Central de ajuda e tours guiados"><HelpIcon width={16} height={16} /> Ajuda e tour</button>
       </div>
 
       {archivedCount > 0 && (

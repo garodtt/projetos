@@ -362,7 +362,6 @@ export default function App() {
         onOpenHome={() => setMainView('home')}
         isHomeActive={mainView === 'home' || (mainView === 'projectTabs' && openProjectIds.length === 0)}
         onOpenHelp={() => setHelpTopic('inicio')}
-        onStartTour={() => startTour('geral')}
         onOpenTeamHours={() => setTeamHoursOpen(true)}
         pendingAdjustments={pendingAdjustments}
         onOpenConflicts={() => setConflictsModalOpen(true)}

@@ -74,7 +74,7 @@ function geral({ isManager }) {
     },
     {
       element: '[data-tour="help"]',
-      popover: { title: 'Sempre que precisar', description: 'A central de ajuda explica cada tela passo a passo. Ctrl + K abre a busca de qualquer tela. O tour do projeto começa sozinho na primeira vez que você abrir um projeto.' },
+      popover: { title: 'Sempre que precisar', description: 'Ajuda e tour abre a central de ajuda, que explica cada tela passo a passo e refaz os tours guiados. Ctrl + K abre a busca de qualquer tela. O tour do projeto começa sozinho na primeira vez que você abrir um projeto.' },
     },
   ];
 }
