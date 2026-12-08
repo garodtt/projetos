@@ -20,7 +20,7 @@ export const HELP_TOPICS = [
         'Monte o cronograma: tarefas, datas, horas e quem trabalha em cada uma.',
         'Conforme as tarefas forem concluídas, acompanhe as horas no Início e em Horas da equipe.',
       ] },
-      { note: 'O tour guiado mostra tudo isso na tela. Ele está no botão "Fazer o tour", no Início, e no menu Ajuda.', tone: 'info' },
+      { note: 'O tour guiado mostra tudo isso na tela. Para refazer, use "Ajuda e tour", no rodapé da barra lateral.', tone: 'info' },
     ],
   },
   {

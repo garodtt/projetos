@@ -315,7 +315,7 @@ export default function Sidebar({
       {userEmail && (
         <div className="sidebar-user-row">
           <button className="sidebar-user-email" title="Minha conta" onClick={onOpenMyAccount}>
-            <UserCircleIcon width={15} height={15} /> <span className="sidebar-user-email-text">{userEmail}</span>
+            <UserCircleIcon width={16} height={16} /> <span className="sidebar-user-email-text">{userEmail}</span>
           </button>
           {themeToggle}
           <button className="sidebar-logout-btn" onClick={onLogout}>Sair</button>

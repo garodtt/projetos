@@ -6,7 +6,7 @@ import { useCurrentUser } from '../lib/currentUser';
 import { formatDate, localDateString, todayLocal } from '../utils/format';
 import { formatHours, formatMoney } from '../utils/resources';
 import {
-  AlertTriangleIcon, CalendarRangeIcon, InboxIcon, MeetingIcon, GanttIcon, ArrowRightIcon, CompassIcon, ClockIcon, CircleCheckIcon,
+  AlertTriangleIcon, CalendarRangeIcon, InboxIcon, MeetingIcon, GanttIcon, ArrowRightIcon, ClockIcon, CircleCheckIcon,
 } from './icons/Icons';
 
 const MONTHS = ['janeiro', 'fevereiro', 'março', 'abril', 'maio', 'junho', 'julho', 'agosto', 'setembro', 'outubro', 'novembro', 'dezembro'];
@@ -195,7 +195,6 @@ export default function HomeDashboard({
           <h1 className="home-title">{greeting()}{firstName ? ', ' + firstName : ''}</h1>
           <p className="home-sub">Como a equipe está em {monthName}, e o que pede atenção agora.</p>
         </div>
-        <button className="secondary" onClick={() => onStartTour?.()}><CompassIcon width={15} /> Fazer o tour</button>
       </header>
 
       <FirstSteps

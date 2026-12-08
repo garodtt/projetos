@@ -773,3 +773,8 @@ button.home-signal:hover { border-color: var(--ink-300); }
 .project-picker-filters { display: flex; gap: 8px; align-items: center; margin-bottom: 12px; }
 .project-picker-filters .project-picker-search { flex: 1; min-width: 0; height: 38px; }
 .project-picker-filters .cs-select { height: 38px; flex-shrink: 0; }
+/* Rodapé da barra lateral: ícone e texto da conta na mesma coluna de "Ajuda e tour" */
+.sidebar-user-row { padding-top: 10px; }
+.sidebar-user-email { padding: 6px 10px; gap: 10px; font-size: 12.5px; border-radius: var(--radius-sm); color: var(--ink-300); }
+.sidebar-user-email:hover { background: var(--ink-700); }
+.sidebar-user-email:hover .sidebar-user-email-text { text-decoration: none; }
