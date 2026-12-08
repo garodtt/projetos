@@ -20,7 +20,11 @@
 -- o cronograma sempre aparece "em andamento" na apresentação.
 -- ============================================================
 
-begin;
+-- Sem begin/commit de propósito: o SQL Editor do Supabase pode mandar cada
+-- comando por uma conexão diferente, e uma transação aberta numa conexão
+-- esconde o que foi criado dos comandos seguintes. Cada comando vale
+-- sozinho; se algo falhar no meio, é só rodar o arquivo de novo (ele
+-- começa limpando tudo).
 
 -- Este script depende do schema novo. Se a migração ainda não foi rodada,
 -- para aqui com uma mensagem clara (nada é apagado).
@@ -487,7 +491,6 @@ select (date_trunc('month', current_date) - interval '2 months')::date, (select 
 
 drop schema seed_demo_tmp cascade;
 
-commit;
 
 -- ------------------------------------------------------------
 -- Conferência rápida: horas por pessoa, área e projeto
