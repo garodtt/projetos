@@ -33,10 +33,15 @@ export const HELP_TOPICS = [
       { list: [
         'Horas da equipe no mês, com a divisão por área e a comparação com o mês anterior.',
         'Sinais: tarefas atrasadas, entregas dos próximos 14 dias, projetos perto do orçamento (acima de 90%), conflitos de agenda e, para gestores, ajustes de horas esperando aprovação.',
+        'Minhas tarefas: as tarefas abertas em que você é recurso, com o prazo e as suas horas. O botão Concluir lança as horas na hora; o aviso que aparece tem Desfazer.',
         'Ritmo das últimas 10 semanas, separando tarefas, reuniões e ajustes.',
         'Cada projeto com o realizado contra o orçamento (a parte clara da barra é o previsto pelas tarefas).',
         'Atrasadas e próximas entregas, e as últimas reuniões — clique para abrir o projeto no lugar certo.',
       ] },
+      { h: 'Avisos (o sino)' },
+      { p: 'O sino, no topo da barra lateral (ou da tela, no celular), junta o que mudou para você: horas de reunião recebidas, ajustes aprovados ou reprovados e tarefas atrasadas ou vencendo hoje e amanhã. Gestores também veem ajustes para aprovar e o mês anterior ainda aberto. Clique num aviso para ir direto ao lugar; "Marcar como lidos" zera o contador.' },
+      { h: 'Primeiros passos' },
+      { p: 'Num sistema novo, o Início mostra uma lista do que falta configurar: áreas, pessoas, vínculo do seu login, primeiro projeto e cronograma. Ela some quando tudo está pronto, ou em "Não mostrar mais".' },
     ],
   },
   {
@@ -216,10 +221,11 @@ export const HELP_TOPICS = [
     summary: 'Encontrar, desfazer e trabalhar mais rápido.',
     body: [
       { list: [
-        'Buscar (Mais opções) procura projetos, atividades, cards, tarefas (inclusive por pessoa alocada) e diagramas.',
+        'Ctrl + K (⌘ + K no Mac) abre a busca de qualquer tela; ela procura projetos, atividades, cards, tarefas (inclusive por pessoa alocada) e diagramas. Também fica em Mais opções.',
         'Quase toda exclusão mostra "Desfazer" na hora; depois, o item fica na Lixeira até ser excluído de vez.',
         'Esc fecha janelas; Ctrl + Enter salva em vários formulários (tarefa, card, checklist).',
         'O Cronograma geral (barra lateral) junta as tarefas de todos os projetos; em Ver projetos e pastas, cada pasta tem o seu cronograma.',
+        'No celular, o menu fica no botão ☰ do topo, com a busca e o sino ao lado.',
       ] },
     ],
   },

@@ -4,7 +4,10 @@ import LoginScreen from './components/LoginScreen';
 import UpdatePasswordScreen from './components/UpdatePasswordScreen';
 import Sidebar from './components/Sidebar';
 import ProjectView from './components/ProjectView';
-import { XIcon } from './components/icons/Icons';
+import { XIcon, MenuIcon, SearchIcon } from './components/icons/Icons';
+import ErrorBoundary from './components/ErrorBoundary';
+import NotificationsBell from './components/NotificationsBell';
+import useMediaQuery from './hooks/useMediaQuery';
 import Spinner from './components/Spinner';
 import { CurrentUserProvider } from './lib/currentUser';
 import ModalSuspense, { InlineSuspense } from './components/ModalSuspense';
@@ -56,13 +59,15 @@ export default function App() {
     try { return localStorage.getItem(ACTIVE_TAB_KEY) || null; } catch { return null; }
   });
   const [jumpRequest, setJumpRequest] = useState(null);
+  const [navOpen, setNavOpen] = useState(false); // gaveta do menu no celular
+  const isMobile = useMediaQuery('(max-width: 768px)');
   const [projectModalOpen, setProjectModalOpen] = useState(false);
   const [projectModalMode, setProjectModalMode] = useState('new');
   const [initialFolderId, setInitialFolderId] = useState(null);
   const [searchModalOpen, setSearchModalOpen] = useState(false);
   const [trashModalOpen, setTrashModalOpen] = useState(false);
   const [archivedModalOpen, setArchivedModalOpen] = useState(false);
-  const [resourcesModalOpen, setResourcesModalOpen] = useState(false);
+  const [resourcesModalOpen, setResourcesModalOpen] = useState(false); // false ou a aba inicial
   const [conflictsModalOpen, setConflictsModalOpen] = useState(false);
   const [adminPanelOpen, setAdminPanelOpen] = useState(false);
   const [myAccountOpen, setMyAccountOpen] = useState(false);
@@ -270,6 +275,33 @@ export default function App() {
     selectProject(projectId, 'schedule');
   }
 
+  // Ctrl+K (ou ⌘K) abre a busca de qualquer tela; Esc fecha a gaveta do menu.
+  useEffect(() => {
+    function onKey(e) {
+      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') {
+        e.preventDefault();
+        setSearchModalOpen(true);
+      } else if (e.key === 'Escape') {
+        setNavOpen(false);
+      }
+    }
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, []);
+
+  // Na gaveta do celular, qualquer botão que navega (ou abre uma janela) fecha o menu.
+  function handleNavClickCapture(e) {
+    const target = e.target.closest('button, a, [role="button"], .project-picker-item');
+    if (!target || target.closest('[data-keep-nav]')) return;
+    if (!e.currentTarget.contains(target)) return;
+    setTimeout(() => setNavOpen(false), 0);
+  }
+
+  const showingHome = mainView === 'home' || (mainView === 'projectTabs' && openProjectIds.length === 0);
+  const mobileTitle = showingHome ? 'Início'
+    : mainView === 'combinedSchedule' ? 'Cronograma geral'
+    : (projects.find(p => p.id === activeProjectId)?.name || 'Projetos');
+
   if (session === undefined) {
     return <div className="login-loading"><Spinner /></div>;
   }
@@ -284,7 +316,19 @@ export default function App() {
 
   return (
     <CurrentUserProvider userId={session.user.id} email={session.user.email} role={currentUserRole}>
-    <div className="app">
+    <div className={'app' + (navOpen ? ' nav-open' : '')}>
+      <header className="mobile-topbar">
+        <button type="button" className="mobile-topbar-btn" onClick={() => setNavOpen(true)} aria-label="Abrir menu" aria-expanded={navOpen}>
+          <MenuIcon width={20} />
+        </button>
+        <span className="mobile-topbar-title">{mobileTitle}</span>
+        {isMobile && <NotificationsBell variant="topbar" onOpenProject={selectProject} onOpenTeamHours={() => setTeamHoursOpen(true)} />}
+        <button type="button" className="mobile-topbar-btn" onClick={() => setSearchModalOpen(true)} aria-label="Buscar">
+          <SearchIcon width={19} />
+        </button>
+      </header>
+      {navOpen && <div className="mobile-nav-backdrop" onClick={() => setNavOpen(false)} aria-hidden="true" />}
+      <div className="sidebar-shell" onClickCapture={handleNavClickCapture}>
       <Sidebar
         projects={projects}
         loading={projectsLoading}
@@ -317,15 +361,22 @@ export default function App() {
         onLogout={handleLogout}
         onOpenMyAccount={() => setMyAccountOpen(true)}
       />
+      </div>
 
       <main className="content">
+        <ErrorBoundary resetKey={mainView + ':' + (activeProjectId || '')}>
         {(mainView === 'home' || (mainView === 'projectTabs' && openProjectIds.length === 0)) && (
           <InlineSuspense>
             <HomeDashboard
               conflictCount={resourceConflictProjectIds.size}
               onOpenProject={(id, tab) => selectProject(id, tab)}
               onOpenTeamHours={() => setTeamHoursOpen(true)}
-              onStartTour={() => startTour('geral')}
+              onStartTour={kind => startTour(typeof kind === 'string' ? kind : 'geral')}
+              onTasksChanged={() => { setGlobalTaskRefreshTick(t => t + 1); refreshConflicts(); }}
+              onOpenResources={tab => setResourcesModalOpen(tab || 'pessoas')}
+              onNewProject={() => openNewProjectModal()}
+              onOpenMyAccount={() => setMyAccountOpen(true)}
+              homeReloadKey={projects.length}
             />
           </InlineSuspense>
         )}
@@ -378,6 +429,7 @@ export default function App() {
             ))}
           </>
         )}
+        </ErrorBoundary>
       </main>
 
       {projectModalOpen && (
@@ -416,6 +468,7 @@ export default function App() {
 
       {resourcesModalOpen && (
         <ModalSuspense><ResourcesModal
+          initialTab={typeof resourcesModalOpen === 'string' ? resourcesModalOpen : 'pessoas'}
           onClose={() => { setResourcesModalOpen(false); refreshConflicts(); }}
         /></ModalSuspense>
       )}

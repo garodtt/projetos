@@ -16,10 +16,10 @@ import { HelpLink } from './EmptyState';
 // vinculado entra sozinho como participante das reuniões que cria.
 // Cadastrar/editar pessoas e áreas é coisa de gestor (admin/coordenador);
 // os demais só consultam e podem dizer "este recurso sou eu".
-export default function ResourcesModal({ onClose }) {
+export default function ResourcesModal({ onClose, initialTab = 'pessoas' }) {
   const showToast = useToast();
   const { userId: currentUserId, isAdmin, isManager } = useCurrentUser();
-  const [tab, setTab] = useState('pessoas');
+  const [tab, setTab] = useState(initialTab);
   const [resources, setResources] = useState([]);
   const [areas, setAreas] = useState([]);
   const [users, setUsers] = useState([]);

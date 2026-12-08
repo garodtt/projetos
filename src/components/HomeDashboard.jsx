@@ -1,4 +1,5 @@
 import { useState, useEffect, useMemo } from 'react';
+import { useToast } from './Toast';
 import { BarChart, Bar, XAxis, YAxis, Tooltip, ResponsiveContainer, CartesianGrid, Legend } from 'recharts';
 import { supabase } from '../lib/supabaseClient';
 import { useCurrentUser } from '../lib/currentUser';
@@ -6,7 +7,7 @@ import { formatDate, localDateString, todayLocal } from '../utils/format';
 import { formatHours, formatMoney } from '../utils/resources';
 import Spinner from './Spinner';
 import {
-  AlertTriangleIcon, CalendarRangeIcon, InboxIcon, MeetingIcon, GanttIcon, ArrowRightIcon, CompassIcon, ClockIcon,
+  AlertTriangleIcon, CalendarRangeIcon, InboxIcon, MeetingIcon, GanttIcon, ArrowRightIcon, CompassIcon, ClockIcon, CircleCheckIcon,
 } from './icons/Icons';
 
 const MONTHS = ['janeiro', 'fevereiro', 'março', 'abril', 'maio', 'junho', 'julho', 'agosto', 'setembro', 'outubro', 'novembro', 'dezembro'];
@@ -36,9 +37,15 @@ function weekStart(iso) {
 // Tela inicial: o que está acontecendo na equipe agora — horas do mês por
 // área, o ritmo das últimas semanas, previsto × realizado dos projetos e o
 // que precisa de atenção (atrasos, entregas próximas, aprovações).
-export default function HomeDashboard({ onOpenProject, onOpenTeamHours, onStartTour, conflictCount = 0 }) {
+export default function HomeDashboard({
+  onOpenProject, onOpenTeamHours, onStartTour, onTasksChanged, onOpenResources, onNewProject, onOpenMyAccount,
+  homeReloadKey = 0, conflictCount = 0,
+}) {
   const { userId, isManager } = useCurrentUser();
+  const showToast = useToast();
   const [data, setData] = useState(null);
+  const [reloadTick, setReloadTick] = useState(0);
+  const [busyTaskId, setBusyTaskId] = useState(null);
 
   useEffect(() => {
     let cancelled = false;
@@ -63,8 +70,34 @@ export default function HomeDashboard({ onOpenProject, onOpenTeamHours, onStartT
         isManager
           ? supabase.from('hour_adjustments').select('id', { count: 'exact', head: true }).eq('status', 'pendente')
           : Promise.resolve({ count: 0 }),
-        supabase.from('resources').select('name').eq('user_id', userId).is('deleted_at', null).maybeSingle(),
+        supabase.from('resources').select('id, name').eq('user_id', userId).is('deleted_at', null).maybeSingle(),
       ]);
+      // Primeiros passos: o que ainda falta configurar num sistema novo.
+      const [areasCount, peopleCount, projectsCount, tasksCount] = await Promise.all([
+        supabase.from('work_areas').select('id', { count: 'exact', head: true }).neq('name', 'Sem área'),
+        supabase.from('resources').select('id', { count: 'exact', head: true }).is('deleted_at', null),
+        supabase.from('projects').select('id', { count: 'exact', head: true }),
+        supabase.from('schedule_tasks').select('id', { count: 'exact', head: true }).is('deleted_at', null),
+      ]);
+      const setup = {
+        areas: (areasCount.count || 0) > 0,
+        people: (peopleCount.count || 0) > 0,
+        me: Boolean(meRes.data?.id),
+        project: (projectsCount.count || 0) > 0,
+        task: (tasksCount.count || 0) > 0,
+      };
+      // Tarefas abertas em que eu sou recurso (pelo meu cadastro de pessoa).
+      let myTasks = [];
+      if (meRes.data?.id) {
+        const { data: rows } = await supabase.from('schedule_task_resources')
+          .select('hours, schedule_tasks(id, name, start_date, end_date, estimated_hours, completed_at, deleted_at, project_id, projects(name, is_archived))')
+          .eq('resource_id', meRes.data.id);
+        myTasks = (rows || [])
+          .filter(r => r.schedule_tasks && !r.schedule_tasks.deleted_at && !r.schedule_tasks.completed_at && !r.schedule_tasks.projects?.is_archived)
+          // Sem horas próprias na tarefa, o recurso recebe as horas estimadas (mesma regra do banco).
+          .map(r => ({ ...r.schedule_tasks, my_hours: Number(r.hours ?? r.schedule_tasks.estimated_hours) || 0 }))
+          .sort((a, b) => (a.end_date || '').localeCompare(b.end_date || ''));
+      }
       if (cancelled) return;
       setData({
         today, monthStart, prevMonthStart, prevSamePeriodEnd, weeksStart,
@@ -74,11 +107,34 @@ export default function HomeDashboard({ onOpenProject, onOpenTeamHours, onStartT
         meetings: meetingsRes.data || [],
         pendingAdjustments: pendingRes.count || 0,
         myName: meRes.data?.name || null,
+        myTasks,
+        setup,
       });
     }
     load();
     return () => { cancelled = true; };
-  }, [userId, isManager]);
+  }, [userId, isManager, reloadTick, homeReloadKey]);
+
+  async function setTaskDone(task, done) {
+    setBusyTaskId(task.id);
+    const { error } = await supabase.from('schedule_tasks')
+      .update({ completed_at: done ? new Date().toISOString() : null }).eq('id', task.id);
+    setBusyTaskId(null);
+    if (error) { showToast('Não foi possível atualizar a tarefa: ' + error.message, { variant: 'error' }); return; }
+    setReloadTick(t => t + 1);
+    onTasksChanged?.();
+    window.dispatchEvent(new CustomEvent('gp:data-changed'));
+    if (done) {
+      showToast(
+        task.my_hours > 0
+          ? `“${task.name}” concluída: ${formatHours(task.my_hours)} lançadas para você em ${task.projects?.name || 'no projeto'}`
+          : `“${task.name}” concluída`,
+        { actionLabel: 'Desfazer', onAction: () => setTaskDone(task, false) },
+      );
+    } else {
+      showToast(`“${task.name}” reaberta; as horas foram retiradas`);
+    }
+  }
 
   const derived = useMemo(() => {
     if (!data) return null;
@@ -133,8 +189,17 @@ export default function HomeDashboard({ onOpenProject, onOpenTeamHours, onStartT
           <h1 className="home-title">{greeting()}{firstName ? ', ' + firstName : ''}</h1>
           <p className="home-sub">Como a equipe está em {monthName}, e o que pede atenção agora.</p>
         </div>
-        <button className="secondary" onClick={onStartTour}><CompassIcon width={15} /> Fazer o tour</button>
+        <button className="secondary" onClick={() => onStartTour?.()}><CompassIcon width={15} /> Fazer o tour</button>
       </header>
+
+      <FirstSteps
+        setup={data.setup}
+        isManager={isManager}
+        onOpenResources={onOpenResources}
+        onNewProject={onNewProject}
+        onOpenMyAccount={onOpenMyAccount}
+        onStartTour={onStartTour}
+      />
 
       <section className="home-hero" data-tour="home-hero">
         <div className="home-hero-numbers">
@@ -175,6 +240,46 @@ export default function HomeDashboard({ onOpenProject, onOpenTeamHours, onStartT
           <Signal tone={data.pendingAdjustments ? 'wait' : 'ok'} icon={<InboxIcon width={16} />} value={data.pendingAdjustments} label={data.pendingAdjustments === 1 ? 'ajuste de horas para aprovar' : 'ajustes de horas para aprovar'} onClick={onOpenTeamHours} />
         )}
       </section>
+
+      {data.myTasks && (
+        <section className="home-panel home-mytasks" data-tour="my-tasks">
+          <div className="home-panel-head">
+            <h2>Minhas tarefas</h2>
+            <span className="home-panel-hint">Ao concluir, as suas horas entram no projeto na hora.</span>
+          </div>
+          {data.myTasks.length === 0 ? (
+            <p className="home-empty">Nenhuma tarefa aberta com você como recurso. Quando um gestor colocar você numa tarefa do cronograma, ela aparece aqui.</p>
+          ) : (
+            <ul className="home-list">
+              {data.myTasks.slice(0, 8).map(t => {
+                const late = t.end_date && t.end_date < data.today;
+                return (
+                  <li key={t.id} className="home-mytask">
+                    <button className="home-list-row" onClick={() => onOpenProject(t.project_id, 'schedule')} title="Abrir no cronograma do projeto">
+                      <span className={'home-date' + (late ? ' late' : '')}>{t.end_date ? formatDate(t.end_date).slice(0, 5) : '—'}</span>
+                      <span className="home-list-main">
+                        <strong>{t.name}</strong>
+                        <small>{t.projects?.name}{t.my_hours ? ' · ' + formatHours(t.my_hours) + ' para você' : ''}</small>
+                      </span>
+                      {late && <span className="overdue-tag">Atrasada</span>}
+                    </button>
+                    <button
+                      type="button"
+                      className="home-done-btn"
+                      onClick={() => setTaskDone(t, true)}
+                      disabled={busyTaskId === t.id}
+                      aria-label={'Concluir ' + t.name}
+                    >
+                      <CircleCheckIcon width={16} /> <span className="home-done-label">Concluir</span>
+                    </button>
+                  </li>
+                );
+              })}
+            </ul>
+          )}
+          {data.myTasks.length > 8 && <p className="home-foot">E mais {data.myTasks.length - 8} no cronograma dos projetos.</p>}
+        </section>
+      )}
 
       <div className="home-grid">
         <section className="home-panel">
@@ -290,5 +395,53 @@ function Signal({ tone, icon, value, label, onClick }) {
       <span className="home-signal-value">{value}</span>
       <span className="home-signal-label">{label}</span>
     </Tag>
+  );
+}
+
+const FIRST_STEPS_HIDDEN_KEY = 'gp_first_steps_hidden';
+
+// Lista de primeiros passos para quem começa com o sistema vazio. Some sozinha
+// quando tudo está feito (ou quando a pessoa fecha).
+function FirstSteps({ setup, isManager, onOpenResources, onNewProject, onOpenMyAccount, onStartTour }) {
+  const [hidden, setHidden] = useState(() => {
+    try { return localStorage.getItem(FIRST_STEPS_HIDDEN_KEY) === '1'; } catch { return false; }
+  });
+  if (!setup || hidden) return null;
+  const steps = [
+    isManager && { key: 'areas', done: setup.areas, title: 'Cadastre as áreas de atuação', detail: 'Dev, QA, Gestão… com o custo da hora de cada uma.', cta: 'Abrir áreas', run: () => onOpenResources?.('areas') },
+    isManager && { key: 'people', done: setup.people, title: 'Cadastre as pessoas da equipe', detail: 'Cada pessoa precisa de uma área. É ela que recebe as horas.', cta: 'Abrir pessoas', run: () => onOpenResources?.('pessoas') },
+    { key: 'me', done: setup.me, title: 'Vincule o seu login à sua pessoa', detail: 'Assim as suas tarefas e horas aparecem para você.', cta: 'Minha conta', run: () => onOpenMyAccount?.() },
+    isManager && { key: 'project', done: setup.project, title: 'Crie o primeiro projeto', detail: 'Com orçamento de horas e a equipe que vai trabalhar nele.', cta: 'Novo projeto', run: () => onNewProject?.() },
+    { key: 'task', done: setup.task, title: 'Monte o cronograma', detail: 'Tarefas com horas e recursos. Concluir lança as horas.', cta: 'Ver como', run: () => onStartTour?.('projeto') },
+  ].filter(Boolean);
+  const doneCount = steps.filter(s => s.done).length;
+  if (doneCount === steps.length) return null;
+
+  function hide() {
+    try { localStorage.setItem(FIRST_STEPS_HIDDEN_KEY, '1'); } catch { /* ignora */ }
+    setHidden(true);
+  }
+
+  return (
+    <section className="home-panel first-steps" aria-label="Primeiros passos">
+      <div className="home-panel-head">
+        <h2>Primeiros passos</h2>
+        <span className="home-panel-hint">{doneCount} de {steps.length} feitos</span>
+      </div>
+      <div className="first-steps-bar" aria-hidden="true"><span style={{ width: (doneCount / steps.length) * 100 + '%' }} /></div>
+      <ol className="first-steps-list">
+        {steps.map(s => (
+          <li key={s.key} className={s.done ? 'done' : ''}>
+            <span className="first-steps-check" aria-hidden="true">{s.done ? <CircleCheckIcon width={18} /> : null}</span>
+            <span className="first-steps-text">
+              <strong>{s.title}</strong>
+              <small>{s.done ? 'Feito' : s.detail}</small>
+            </span>
+            {!s.done && <button type="button" className="secondary small" onClick={s.run}>{s.cta}</button>}
+          </li>
+        ))}
+      </ol>
+      <button type="button" className="first-steps-hide" onClick={hide}>Não mostrar mais</button>
+    </section>
   );
 }

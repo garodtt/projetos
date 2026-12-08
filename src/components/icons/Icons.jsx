@@ -5,7 +5,7 @@ import {
   CircleUser, LogOut, FolderOpen, ChevronRight, ChevronLeft, ChevronUp, ChevronDown, FileText, History,
   ChartGantt, Paperclip, SquareCheckBig, Hash, Flag, Clock, LayoutDashboard, CircleHelp, Compass,
   BookOpen, Download, Printer, Bell, Sparkles, ListChecks, KanbanSquare, MessagesSquare, CalendarRange,
-  TrendingUp, Wallet, Lock, Inbox, ArrowRight, Info,
+  TrendingUp, Wallet, Lock, Inbox, ArrowRight, Info, Menu, CircleCheck, RotateCcw, Sheet,
 } from 'lucide-react';
 
 function wrap(Icon) {
@@ -58,6 +58,10 @@ export const LockIcon = wrap(Lock);
 export const InboxIcon = wrap(Inbox);
 export const ArrowRightIcon = wrap(ArrowRight);
 export const InfoIcon = wrap(Info);
+export const MenuIcon = wrap(Menu);
+export const CircleCheckIcon = wrap(CircleCheck);
+export const UndoIcon = wrap(RotateCcw);
+export const SheetIcon = wrap(Sheet);
 
 const CHEVRONS = { right: ChevronRight, left: ChevronLeft, up: ChevronUp, down: ChevronDown };
 export function ChevronIcon({ direction = 'right', ...props }) {

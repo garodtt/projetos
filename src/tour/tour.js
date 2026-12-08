@@ -35,6 +35,20 @@ function geral({ isManager }) {
       },
     },
     {
+      element: '[data-tour="my-tasks"]',
+      popover: {
+        title: 'Minhas tarefas',
+        description: 'As tarefas abertas em que você é recurso, com o prazo e quantas horas são suas. Clicou em Concluir, as horas entram no projeto na hora — e dá pra desfazer pelo aviso.',
+      },
+    },
+    {
+      element: '.notif-btn',
+      popover: {
+        title: 'Avisos',
+        description: 'O sino mostra horas de reunião que você recebeu, ajustes aprovados ou reprovados e tarefas vencendo' + (isManager ? ', além de ajustes para aprovar e mês por fechar.' : '.') + ' Clique num aviso para ir direto ao lugar.',
+      },
+    },
+    {
       element: '[data-tour="new-project"]',
       popover: { title: 'Criar um projeto', description: 'Nome, pasta, área de acesso (quem enxerga) e, se quiser, um orçamento de horas para acompanhar o previsto × realizado.' },
     },
@@ -60,9 +74,27 @@ function geral({ isManager }) {
     },
     {
       element: '[data-tour="help"]',
-      popover: { title: 'Sempre que precisar', description: 'A central de ajuda explica cada tela passo a passo. O tour do projeto começa sozinho na primeira vez que você abrir um projeto.' },
+      popover: { title: 'Sempre que precisar', description: 'A central de ajuda explica cada tela passo a passo. Ctrl + K abre a busca de qualquer tela. O tour do projeto começa sozinho na primeira vez que você abrir um projeto.' },
     },
   ];
+}
+
+// No celular a barra lateral fica escondida na gaveta (☰): troca os passos
+// dela por um passo só, apontando para o botão do menu.
+const SIDEBAR_STEPS = ['new-project', 'open-projects', 'global-schedule', 'team-hours', 'more-options', 'help'];
+function adaptForMobile(steps) {
+  if (!window.matchMedia?.('(max-width: 768px)').matches) return steps;
+  const out = steps.filter(st => !SIDEBAR_STEPS.some(k => st.element === `[data-tour="${k}"]`));
+  if (out.length !== steps.length) {
+    out.push({
+      element: '.mobile-topbar-btn',
+      popover: {
+        title: 'O menu fica aqui',
+        description: 'Toque no ☰ para abrir projetos, cronograma geral, horas da equipe, busca, ajuda e o tour. A lupa ao lado busca em tudo.',
+      },
+    });
+  }
+  return out;
 }
 
 function projeto({ isManager }) {
@@ -116,7 +148,7 @@ function projeto({ isManager }) {
 const TOURS = { geral, projeto };
 
 export function startGuidedTour(kind, { isManager = false, onDone } = {}) {
-  const all = (TOURS[kind] || geral)({ isManager });
+  const all = adaptForMobile((TOURS[kind] || geral)({ isManager }));
 
   const d = driver({
     showProgress: true,
@@ -148,7 +180,9 @@ export function startGuidedTour(kind, { isManager = false, onDone } = {}) {
   }));
 
   function exists(step) {
-    return !step.element || Boolean(document.querySelector(step.element));
+    if (!step.element) return true;
+    // Só conta elemento visível (ex.: o sino da barra lateral some no celular).
+    return Array.from(document.querySelectorAll(step.element)).some(el => el.getClientRects().length > 0);
   }
 
   function go(index, dir) {

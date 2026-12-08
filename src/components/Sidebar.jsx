@@ -9,6 +9,8 @@ import {
   ChevronIcon, LogOutIcon, ClockIcon, DashboardIcon, HelpIcon, CompassIcon,
 } from './icons/Icons';
 import { showAlert } from '../utils/dialog';
+import useMediaQuery from '../hooks/useMediaQuery';
+import NotificationsBell from './NotificationsBell';
 
 const COLLAPSED_KEY = 'gp_sidebar_collapsed';
 
@@ -24,9 +26,12 @@ export default function Sidebar({
   const [textPromptConfig, setTextPromptConfig] = useState(null);
   const [toolsOpen, setToolsOpen] = useState(false);
   const [pickerOpen, setPickerOpen] = useState(false);
-  const [collapsed, setCollapsed] = useState(() => {
+  const [collapsedPref, setCollapsed] = useState(() => {
     try { return localStorage.getItem(COLLAPSED_KEY) === '1'; } catch { return false; }
   });
+  // No celular o menu vira uma gaveta e sempre abre completo.
+  const isMobile = useMediaQuery('(max-width: 768px)');
+  const collapsed = collapsedPref && !isMobile;
 
   function toggleCollapsed() {
     setCollapsed(prev => {
@@ -143,6 +148,7 @@ export default function Sidebar({
         <button className="sidebar-icon-btn" onClick={toggleCollapsed} title="Expandir menu" aria-label="Expandir menu">
           <ChevronIcon direction="right" width={16} height={16} />
         </button>
+        <NotificationsBell onOpenProject={onSelect} onOpenTeamHours={onOpenTeamHours} variant="collapsed" />
         <button className={'sidebar-icon-btn' + (isHomeActive ? ' active' : '')} onClick={onOpenHome} title="Início" aria-label="Início"><DashboardIcon width={17} height={17} /></button>
         <button className="sidebar-icon-btn" onClick={() => onNewProject()} title="Novo projeto" aria-label="Novo projeto"><PlusIcon width={17} height={17} /></button>
         <button className="sidebar-icon-btn" onClick={() => setPickerOpen(true)} title="Projetos" aria-label="Projetos"><FolderIcon width={17} height={17} /></button>
@@ -155,7 +161,7 @@ export default function Sidebar({
 
         <div className="sidebar-collapsed-divider" />
 
-        <button className="sidebar-icon-btn" onClick={onOpenSearch} title="Buscar" aria-label="Buscar"><SearchIcon width={17} height={17} /></button>
+        <button className="sidebar-icon-btn" onClick={onOpenSearch} title="Buscar (Ctrl + K)" aria-label="Buscar"><SearchIcon width={17} height={17} /></button>
         <button className="sidebar-icon-btn" onClick={onOpenTrash} title="Lixeira" aria-label="Lixeira"><TrashIcon width={17} height={17} /></button>
         <button className="sidebar-icon-btn" onClick={onOpenResources} title="Recursos" aria-label="Recursos"><UsersIcon width={17} height={17} /></button>
         <button className="sidebar-icon-btn sidebar-icon-btn-badged" onClick={onOpenTeamHours} title="Horas da equipe" aria-label="Horas da equipe">
@@ -188,6 +194,7 @@ export default function Sidebar({
     <aside className="sidebar">
       <div className="sidebar-title-row">
         <span className="sidebar-title"><FolderIcon width={19} height={19} className="sidebar-title-icon" /> Projetos</span>
+        {!isMobile && <NotificationsBell onOpenProject={onSelect} onOpenTeamHours={onOpenTeamHours} />}
         <button className="sidebar-icon-btn sidebar-collapse-btn" onClick={toggleCollapsed} title="Recolher menu" aria-label="Recolher menu">
           <ChevronIcon direction="left" width={16} height={16} />
         </button>
@@ -218,12 +225,12 @@ export default function Sidebar({
           </button>
         </nav>
 
-        <button type="button" className="sidebar-tools-toggle" data-tour="more-options" aria-expanded={toolsOpen} onClick={() => setToolsOpen(o => !o)}>
+        <button type="button" className="sidebar-tools-toggle" data-keep-nav data-tour="more-options" aria-expanded={toolsOpen} onClick={() => setToolsOpen(o => !o)}>
           <ChevronIcon direction={toolsOpen ? 'down' : 'right'} width={14} /> Mais opções
         </button>
         {toolsOpen && (
           <div className="sidebar-utility-list">
-            <button className="sidebar-utility-btn" onClick={onOpenSearch}><SearchIcon width={14} height={14} /> Buscar</button>
+            <button className="sidebar-utility-btn" onClick={onOpenSearch}><SearchIcon width={14} height={14} /> Buscar <kbd className="sidebar-kbd">Ctrl K</kbd></button>
             <button className="sidebar-utility-btn" onClick={onOpenTrash}><TrashIcon width={14} height={14} /> Lixeira</button>
             <button className="sidebar-utility-btn" onClick={onOpenResources}><UsersIcon width={14} height={14} /> Recursos (pessoas)</button>
             <button className="sidebar-utility-btn" onClick={onOpenConflicts}><AlertTriangleIcon width={14} height={14} /> Conflitos</button>
