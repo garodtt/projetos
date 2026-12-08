@@ -778,3 +778,99 @@ button.home-signal:hover { border-color: var(--ink-300); }
 .sidebar-user-email { padding: 6px 10px; gap: 10px; font-size: 12.5px; border-radius: var(--radius-sm); color: var(--ink-300); }
 .sidebar-user-email:hover { background: var(--ink-700); }
 .sidebar-user-email:hover .sidebar-user-email-text { text-decoration: none; }
+
+/* ---------- Central de ajuda: atalhos para o manual ---------- */
+.help-manual-btn { display: flex; align-items: center; gap: 10px; width: 100%; text-align: left; font: inherit; padding: 10px 12px; margin: 8px 0 10px; border-radius: var(--radius); border: 1px solid color-mix(in srgb, var(--go) 35%, var(--line)); background: var(--go-soft); color: var(--go-ink); cursor: pointer; }
+.help-manual-btn span { display: flex; flex-direction: column; gap: 1px; }
+.help-manual-btn strong { font-size: 13.5px; }
+.help-manual-btn small { font-size: 12px; color: var(--text-2); }
+.help-manual-btn:hover { border-color: var(--go); }
+.help-to-manual { display: inline-flex; align-items: center; gap: 6px; margin: -10px 0 18px; padding: 4px 0; background: none; border: none; font: inherit; font-size: 13px; font-weight: 600; color: var(--go); cursor: pointer; }
+.help-to-manual:hover { text-decoration: underline; }
+
+/* ---------- Manual do usuário (página) ---------- */
+.manual { max-width: 1180px; }
+.manual-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 16px; margin-bottom: 18px; }
+.manual-head h1 { display: flex; align-items: center; gap: 10px; margin: 0 0 4px; font-size: 26px; }
+.manual-head h1 svg { color: var(--go); }
+.manual-head p { margin: 0; color: var(--text-2); }
+.manual-actions { display: flex; gap: 8px; align-items: center; flex-shrink: 0; }
+.manual-layout { display: grid; grid-template-columns: 250px minmax(0, 1fr); gap: 32px; align-items: start; }
+.manual-toc { position: sticky; top: 16px; max-height: calc(100vh - 32px); overflow-y: auto; padding-right: 4px; }
+.manual-search { width: 100%; margin-bottom: 10px; }
+.manual-found { font-size: 12.5px; color: var(--text-3); margin: 0 0 8px; }
+.manual-toc nav { display: flex; flex-direction: column; gap: 1px; }
+.manual-toc-item, .manual-toc-sub { display: block; width: 100%; text-align: left; background: none; border: none; font: inherit; cursor: pointer; border-radius: var(--radius-sm); color: var(--text-2); }
+.manual-toc-item { font-size: 14px; padding: 7px 10px; font-weight: 500; }
+.manual-toc-sub { font-size: 13px; padding: 5px 10px 5px 22px; color: var(--text-3); }
+.manual-toc-item:hover, .manual-toc-sub:hover { background: var(--surface-2); color: var(--text); }
+.manual-toc-item.active, .manual-toc-sub.active { color: var(--go-ink); background: var(--go-soft); font-weight: 600; }
+.manual-toc-group.open .manual-toc-item:not(.active) { color: var(--text); }
+.manual-content { min-width: 0; }
+.manual-section { position: relative; background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius-lg); padding: 26px 32px 18px; margin-bottom: 18px; box-shadow: var(--shadow-1); }
+.manual-anchor { position: absolute; top: 26px; right: 20px; width: 30px; height: 30px; display: inline-flex; align-items: center; justify-content: center; border: none; background: none; border-radius: var(--radius-sm); color: var(--text-3); cursor: pointer; opacity: 0; transition: opacity .15s; }
+.manual-section:hover .manual-anchor, .manual-anchor:focus-visible { opacity: 1; }
+.manual-anchor:hover { background: var(--surface-2); color: var(--go); }
+.manual-content h2 { font-size: 22px; margin: 0 0 12px; scroll-margin-top: 16px; }
+.manual-content h3 { font-size: 16.5px; margin: 26px 0 8px; scroll-margin-top: 16px; }
+.manual-content p, .manual-content li { max-width: 72ch; line-height: 1.65; color: var(--text); font-size: 14.5px; }
+.manual-content p { margin: 0 0 12px; }
+.manual-content ul, .manual-content ol { margin: 0 0 14px; padding-left: 22px; }
+.manual-content li { margin-bottom: 6px; }
+.manual-content li::marker { color: var(--go); font-weight: 600; }
+.manual-content strong { color: var(--ink-900); font-weight: 600; }
+.manual-content code { background: var(--surface-2); border: 1px solid var(--line); border-radius: 4px; padding: 0 5px; font-size: 13px; }
+.manual-table-wrap { overflow-x: auto; margin: 4px 0 16px; border: 1px solid var(--line); border-radius: var(--radius); }
+.manual-content table { border-collapse: collapse; width: 100%; font-size: 13.5px; }
+.manual-content th { text-align: left; background: var(--surface-2); color: var(--text-2); font-weight: 600; padding: 9px 12px; border-bottom: 1px solid var(--line); }
+.manual-content td { padding: 9px 12px; border-bottom: 1px solid var(--line); vertical-align: top; line-height: 1.5; }
+.manual-content tr:last-child td { border-bottom: none; }
+.manual-hit { background: color-mix(in srgb, var(--wait) 45%, transparent); color: inherit; border-radius: 2px; padding: 0 1px; }
+.manual-empty { text-align: center; padding: 40px 20px; color: var(--text-2); }
+
+/* Diagrama do fluxo de horas */
+.manual-flow { display: grid; grid-template-columns: 1fr 28px 1.1fr 28px 1fr; align-items: center; gap: 8px; margin: 8px 0 20px; padding: 18px; background: var(--surface-2); border: 1px solid var(--line); border-radius: var(--radius-lg); }
+.mf-col { display: flex; flex-direction: column; gap: 8px; }
+.mf-label { font-size: 12px; font-weight: 600; color: var(--text-3); }
+.mf-box { background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius); padding: 9px 12px; font-size: 13.5px; display: flex; flex-direction: column; gap: 2px; }
+.mf-box small { font-size: 12px; color: var(--text-2); }
+.mf-in { border-left: 3px solid var(--go); }
+.mf-hub { background: var(--ink-800); border-color: var(--ink-800); color: #fff; padding: 16px; }
+.mf-hub small { color: #c9d4de; }
+.mf-hub .mf-lock { margin-top: 6px; color: #f3c886; }
+.mf-arrow { height: 2px; background: var(--line-strong); position: relative; }
+.mf-arrow::after { content: ''; position: absolute; right: -2px; top: -4px; border: 5px solid transparent; border-left-color: var(--line-strong); }
+.manual-flow figcaption { grid-column: 1 / -1; font-size: 13px; color: var(--text-2); margin-top: 6px; }
+:root[data-theme="dark"] .mf-hub { background: #0c141c; border-color: var(--line-strong); }
+
+@media (max-width: 900px) {
+  .manual-layout { grid-template-columns: 1fr; }
+  .manual-toc { position: static; max-height: none; }
+  .manual-toc nav { display: none; }
+  .manual-section { padding: 20px 18px 12px; }
+  .manual-flow { grid-template-columns: 1fr; }
+  .mf-arrow { width: 2px; height: 18px; margin: 0 auto; }
+  .mf-arrow::after { right: -4px; top: auto; bottom: -6px; border-left-color: transparent; border-top-color: var(--line-strong); }
+}
+
+/* Impressão / PDF: só o texto do manual */
+@media print {
+  .sidebar, .sidebar-shell, .mobile-topbar, .manual-toc, .manual-actions, .manual-anchor, [data-sonner-toaster] { display: none !important; }
+  html, body, #root, .app, .content { background: #fff !important; color: #111 !important; }
+  .app { display: block; }
+  .content { padding: 0 !important; }
+  .manual-layout { display: block; }
+  .manual-section { box-shadow: none; border: none; padding: 0; margin: 0 0 18px; break-inside: auto; }
+  .manual-content h2 { break-after: avoid; }
+  .manual-content p, .manual-content li, .manual-content td { color: #111 !important; }
+  .mf-hub { background: #1d2b3a !important; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+}
+/* .content não é área de rolagem (quem rola é a página): permite índices fixos (sticky) dentro dela. */
+.content { overflow: visible; overflow-x: clip; }
+.manual-jump { display: none; width: 100%; max-width: none; }
+@media (max-width: 900px) {
+  .manual-head { flex-direction: column; }
+  .manual-head h1 { font-size: 22px; }
+  .manual-actions { width: 100%; justify-content: space-between; }
+  .manual-jump { display: block; margin-bottom: 4px; }
+}

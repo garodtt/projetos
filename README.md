@@ -21,6 +21,7 @@ Sistema web para organizar projetos de desenvolvimento (freelancer ou equipe peq
 - **Início com Minhas tarefas** — painel do mês com sinais de atenção e a lista das tarefas abertas de quem está logado, concluídas com um clique (com Desfazer); num sistema novo, uma lista de primeiros passos guia a configuração.
 - **Avisos** — sino com horas de reunião recebidas, ajustes revisados e tarefas vencendo; para gestores, ajustes a aprovar e mês anterior em aberto.
 - **Duplicar projeto** — use um projeto como modelo: tarefas, horas, recursos, dependências e equipe copiados, com o cronograma deslocado para a nova data de início.
+- **Manual do usuário no sistema** — página com índice, busca, link por seção e impressão/PDF (Ajuda e tour › Manual completo). O texto fica em `src/help/manual.md`.
 - **Celular e atalhos** — barra superior com menu em gaveta, busca (Ctrl + K em qualquer tela) e avisos; tour guiado e central de ajuda.
 - **Busca, lixeira e arquivamento** — encontre qualquer coisa no sistema com a busca global (projetos, atividades, cards, tarefas de cronograma — inclusive por recurso alocado — e diagramas), recupere itens excluídos por engano na lixeira antes que sumam de vez, e arquive projetos concluídos sem apagar nada.
 

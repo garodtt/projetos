@@ -26,6 +26,7 @@ const CompletionsModal = lazy(() => import('./components/CompletionsModal'));
 const TeamHoursModal = lazy(() => import('./components/TeamHoursModal'));
 const MyAccountModal = lazy(() => import('./components/MyAccountModal'));
 const CombinedScheduleView = lazy(() => import('./components/schedule/CombinedScheduleView'));
+const ManualView = lazy(() => import('./components/ManualView'));
 const HomeDashboard = lazy(() => import('./components/HomeDashboard'));
 const HelpCenterModal = lazy(() => import('./components/HelpCenterModal'));
 
@@ -63,6 +64,11 @@ export default function App() {
   const [jumpRequest, setJumpRequest] = useState(null);
   const showToastGlobal = useToast();
   const [navOpen, setNavOpen] = useState(false); // gaveta do menu no celular
+  const [manualSection, setManualSection] = useState(null);
+  // Link direto para uma seção do manual (#m-...) abre o manual.
+  useEffect(() => {
+    if (window.location.hash.startsWith('#m-')) setMainView('manual');
+  }, []);
   const isMobile = useMediaQuery('(max-width: 768px)');
   const [projectModalOpen, setProjectModalOpen] = useState(false);
   const [projectModalMode, setProjectModalMode] = useState('new');
@@ -313,6 +319,7 @@ export default function App() {
   const showingHome = mainView === 'home' || (mainView === 'projectTabs' && openProjectIds.length === 0);
   const mobileTitle = showingHome ? 'Início'
     : mainView === 'combinedSchedule' ? 'Cronograma geral'
+    : mainView === 'manual' ? 'Manual'
     : (projects.find(p => p.id === activeProjectId)?.name || 'Projetos');
 
   if (session === undefined) {
@@ -391,6 +398,10 @@ export default function App() {
               homeReloadKey={projects.length}
             />
           </InlineSuspense>
+        )}
+
+        {mainView === 'manual' && (
+          <InlineSuspense><ManualView initialSection={manualSection} onClose={() => setMainView('home')} /></InlineSuspense>
         )}
 
         {mainView === 'combinedSchedule' && combinedScope && (
@@ -503,7 +514,12 @@ export default function App() {
 
       {helpTopic && (
         <ModalSuspense>
-          <HelpCenterModal initialTopic={helpTopic} onClose={() => setHelpTopic(null)} onStartTour={startTour} />
+          <HelpCenterModal
+            initialTopic={helpTopic}
+            onClose={() => setHelpTopic(null)}
+            onStartTour={startTour}
+            onOpenManual={section => { setHelpTopic(null); setManualSection(section || null); setMainView('manual'); }}
+          />
         </ModalSuspense>
       )}
 

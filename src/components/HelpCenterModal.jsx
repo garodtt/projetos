@@ -2,6 +2,7 @@ import { useState, useMemo } from 'react';
 import { useCurrentUser } from '../lib/currentUser';
 import { useModalShortcuts } from '../hooks/useModalShortcuts';
 import { topicsForRole, topicText } from '../help/helpContent';
+import { slugify } from '../help/manualSlug';
 import {
   CompassIcon, DashboardIcon, FolderIcon, MeetingIcon, KanbanIcon, GanttIcon, ClockIcon, InboxIcon, LockIcon,
   UsersIcon, CalendarIcon, SearchIcon, HelpIcon, XIcon, InfoIcon, AlertTriangleIcon, BookIcon,
@@ -15,7 +16,15 @@ const ICONS = {
 
 // Central de ajuda: o manual dentro do sistema, por assunto, com busca.
 // O conteúdo vem de src/help/helpContent.js e se adapta ao papel de quem lê.
-export default function HelpCenterModal({ initialTopic = 'inicio', onClose, onStartTour }) {
+// Tópico da ajuda → seção do manual completo.
+const MANUAL_SECTION = {
+  inicio: 'Primeiro acesso', painel: 'Primeiro acesso', projetos: 'Projetos e pastas', atividades: 'Atividades e reuniões',
+  kanban: 'Quadro de tarefas (Kanban)', cronograma: 'Cronograma (Gantt)', horas: 'Horas da equipe', ajustes: 'Horas da equipe',
+  fechamento: 'Horas da equipe', recursos: 'Pessoas, áreas e administração', permissoes: 'Papéis e permissões',
+  calendario: 'Cronograma (Gantt)', atalhos: 'Primeiro acesso', faq: 'Perguntas frequentes',
+};
+
+export default function HelpCenterModal({ initialTopic = 'inicio', onClose, onStartTour, onOpenManual }) {
   const { role } = useCurrentUser();
   const topics = useMemo(() => topicsForRole(role || 'usuario'), [role]);
   const [activeId, setActiveId] = useState(initialTopic);
@@ -51,6 +60,12 @@ export default function HelpCenterModal({ initialTopic = 'inicio', onClose, onSt
             })}
             {visible.length === 0 && <p className="help-nav-empty">Nada encontrado para "{query}".</p>}
           </nav>
+          {onOpenManual && (
+            <button type="button" className="help-manual-btn" onClick={() => onOpenManual()}>
+              <BookIcon width={16} />
+              <span><strong>Manual completo</strong><small>Tudo em uma página, com índice e PDF</small></span>
+            </button>
+          )}
           <div className="help-tours">
             <button className="secondary small" onClick={() => onStartTour('geral')}><CompassIcon width={14} /> Tour geral</button>
             <button className="secondary small" onClick={() => onStartTour('projeto')}><CompassIcon width={14} /> Tour do projeto</button>
@@ -61,6 +76,11 @@ export default function HelpCenterModal({ initialTopic = 'inicio', onClose, onSt
           <button className="icon-btn help-close" onClick={onClose} aria-label="Fechar ajuda"><XIcon width={18} /></button>
           <h2>{active.title}</h2>
           <p className="help-summary">{active.summary}</p>
+          {onOpenManual && MANUAL_SECTION[active.id] && (
+            <button type="button" className="help-to-manual" onClick={() => onOpenManual(slugify(MANUAL_SECTION[active.id]))}>
+              <BookIcon width={14} /> Ver no manual completo
+            </button>
+          )}
           {active.body.map((b, i) => {
             if (b.h) return <h3 key={i}>{b.h}</h3>;
             if (b.p) return <p key={i}>{b.p}</p>;
