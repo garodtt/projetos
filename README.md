@@ -18,6 +18,10 @@ Sistema web para organizar projetos de desenvolvimento (freelancer ou equipe peq
 - **Cronograma Geral e por pasta** — visão combinada, somente leitura, de todas as tarefas de cronograma de vários projetos numa linha do tempo só, com tag colorida por projeto.
 - **Versionamento por projeto** — cada projeto tem uma versão (major.minor.patch). Configure quantos itens de cada complexidade (grande/média/mínima) são necessários para subir cada posição do número, marque uma coluna do quadro como "coluna de versão", e a versão sobe automaticamente quando itens caem lá — com histórico permanente de quais itens compuseram cada subida.
 - **Exclusão segura de projeto** — remove projeto e tudo dentro dele (atividades, tarefas, painel, cronograma, versionamento, anexos), com confirmação por digitação do nome.
+- **Início com Minhas tarefas** — painel do mês com sinais de atenção e a lista das tarefas abertas de quem está logado, concluídas com um clique (com Desfazer); num sistema novo, uma lista de primeiros passos guia a configuração.
+- **Avisos** — sino com horas de reunião recebidas, ajustes revisados e tarefas vencendo; para gestores, ajustes a aprovar e mês anterior em aberto.
+- **Duplicar projeto** — use um projeto como modelo: tarefas, horas, recursos, dependências e equipe copiados, com o cronograma deslocado para a nova data de início.
+- **Celular e atalhos** — barra superior com menu em gaveta, busca (Ctrl + K em qualquer tela) e avisos; tour guiado e central de ajuda.
 - **Busca, lixeira e arquivamento** — encontre qualquer coisa no sistema com a busca global (projetos, atividades, cards, tarefas de cronograma — inclusive por recurso alocado — e diagramas), recupere itens excluídos por engano na lixeira antes que sumam de vez, e arquive projetos concluídos sem apagar nada.
 
 ## Tecnologias
@@ -132,8 +136,8 @@ Principais pacotes usados: `react`, `react-dom`, `@supabase/supabase-js`, `jspdf
 
 1. Crie um novo projeto em [supabase.com](https://supabase.com/).
 2. Vá em **SQL Editor** → cole o conteúdo completo de `supabase/schema.sql` → **Run**.
-   - Banco que **já existia** antes de dez/2026: em vez do schema inteiro, rode só `supabase/migrations/2026-12-07_horas_equipe_e_melhorias.sql` (uma vez; pode repetir sem problema). Pessoas já cadastradas vão para a área de atuação "Sem área". **Rode a migração antes de publicar o front novo** — ele usa funções que só existem depois dela.
-   - **Dados de demonstração** (opcional): ⚠️ `supabase/seed_demo.sql` **apaga todos os dados** (projetos, pessoas, áreas de acesso e de atuação, horas...) e cria a base de demonstração — só mantém logins, calendário e feriados. Crie seu usuário, entre no app uma vez, troque o e-mail no topo do arquivo e rode. Ele cria as áreas de acesso *Clientes* e *Interno*, 5 projetos, 7 áreas de atuação com custo/hora, 10 pessoas, cronogramas, reuniões, ajustes (aprovados, pendente e reprovado), um mês fechado e ~527h lançadas, com datas relativas ao dia em que roda.
+   - Banco que **já existia** antes de dez/2026: em vez do schema inteiro, rode as migrações de `supabase/migrations/` em ordem de data (`2026-12-07_horas_equipe_e_melhorias.sql`, depois `2026-12-08_duplicar_projeto.sql`; podem ser repetidas sem problema). Pessoas já cadastradas vão para a área de atuação "Sem área". **Rode a migração antes de publicar o front novo** — ele usa funções que só existem depois dela.
+   - **Dados de demonstração** (opcional): ⚠️ `supabase/seed_demo.sql` **apaga todos os dados** (projetos, pessoas, áreas de acesso e de atuação, horas...) e cria a base de demonstração — só mantém logins, calendário e feriados. Crie seu usuário, entre no app uma vez, troque o e-mail no topo do arquivo e rode. Ele cria as áreas de acesso *Clientes* e *Interno*, 5 projetos, 7 áreas de atuação com custo/hora, 10 pessoas, cronogramas, reuniões, ajustes (aprovados, pendente e reprovado), um mês fechado e ~526h lançadas, com datas relativas ao dia em que roda.
 3. Confira em **Storage** se o bucket `attachments` foi criado.
 4. Vá em **Settings → API** e copie a **Project URL** e a chave **anon public**.
 
