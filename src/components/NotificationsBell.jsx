@@ -1,4 +1,5 @@
 import { useState, useEffect, useCallback, useRef } from 'react';
+import { createPortal } from 'react-dom';
 import { supabase } from '../lib/supabaseClient';
 import { useCurrentUser } from '../lib/currentUser';
 import { formatDate, localDateString, todayLocal } from '../utils/format';
@@ -189,7 +190,7 @@ export default function NotificationsBell({ onOpenProject, onOpenTeamHours, vari
         <BellIcon width={variant === 'topbar' ? 19 : 16} />
         {unread > 0 && <span className="notif-count">{unread > 9 ? '9+' : unread}</span>}
       </button>
-      {open && pos && (
+      {open && pos && createPortal(
         <>
           <div className="notif-backdrop" onClick={() => setOpen(false)} aria-hidden="true" />
           <div className="notif-pop" role="dialog" aria-label="Avisos" style={{ top: pos.top, left: pos.left, width: pos.width }}>
@@ -219,7 +220,8 @@ export default function NotificationsBell({ onOpenProject, onOpenTeamHours, vari
               </ul>
             )}
           </div>
-        </>
+        </>,
+        document.body
       )}
     </>
   );

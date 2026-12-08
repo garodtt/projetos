@@ -296,8 +296,9 @@ export default function App() {
   // Na gaveta do celular, qualquer botão que navega (ou abre uma janela) fecha o menu.
   function handleNavClickCapture(e) {
     const target = e.target.closest('button, a, [role="button"], .project-picker-item');
+    // (cliques dentro de janelas abertas pela barra também contam: elas
+    // ficam no <body>, mas o React propaga o evento pela árvore da barra)
     if (!target || target.closest('[data-keep-nav]')) return;
-    if (!e.currentTarget.contains(target)) return;
     setTimeout(() => setNavOpen(false), 0);
   }
 

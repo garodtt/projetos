@@ -1,4 +1,5 @@
 import { useState, useEffect, useCallback } from 'react';
+import { createPortal } from 'react-dom';
 import { supabase } from '../lib/supabaseClient';
 import { useToast } from './Toast';
 import TextPromptModal from './TextPromptModal';
@@ -131,7 +132,9 @@ export default function Sidebar({
   const currentPending = currentProjectId ? (pendingCounts?.[currentProjectId] || 0) : 0;
   const currentHasConflict = currentProjectId ? resourceConflictProjectIds?.has(currentProjectId) : false;
 
-  const pickerModal = pickerOpen && (
+  // As janelas abertas pela barra lateral vão direto para o <body>: a barra
+  // é fixa (sticky) e prenderia a janela na camada dela, por baixo do conteúdo.
+  const pickerModal = pickerOpen && createPortal(
     <ProjectPickerModal
       folders={folders}
       projects={projects}
@@ -147,10 +150,11 @@ export default function Sidebar({
       onRenameFolder={folder => { setPickerOpen(false); openRenameFolderPrompt(folder); }}
       onDeleteFolder={folder => { setPickerOpen(false); deleteFolder(folder); }}
       onOpenFolderSchedule={handleOpenFolderSchedule}
-    />
+    />,
+    document.body
   );
 
-  const promptModal = textPromptConfig && (
+  const promptModal = textPromptConfig && createPortal(
     <TextPromptModal
       title={textPromptConfig.title}
       label={textPromptConfig.label}
@@ -158,7 +162,8 @@ export default function Sidebar({
       confirmLabel={textPromptConfig.confirmLabel}
       onConfirm={textPromptConfig.onConfirm}
       onClose={() => setTextPromptConfig(null)}
-    />
+    />,
+    document.body
   );
 
   if (collapsed) {

@@ -767,3 +767,6 @@ button.home-signal:hover { border-color: var(--ink-300); }
 .cs-group { margin-left: auto; } .cs-group + .cs-view { margin-left: 0; } .combined-schedule-row.is-project-row td { font-weight: 500; }
 @media (max-width: 768px) { .cs-group { margin-left: 0; } }
 .combined-schedule-table td { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 240px; }
+/* Barra lateral fixa numa camada acima do conteúdo (cabeçalhos fixos do
+   Gantt, gráficos), para nada do conteúdo passar por cima dela. */
+@media (min-width: 769px) { .sidebar { z-index: 30; } }
