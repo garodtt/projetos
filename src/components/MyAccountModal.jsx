@@ -9,6 +9,7 @@ import { formatHours } from '../utils/resources';
 import { UserCircleIcon } from './icons/Icons';
 import ThemePicker from './ThemePicker';
 import MyResourceLink from './MyResourceLink';
+import GoogleConnectionCard from './GoogleConnectionCard';
 
 const COMPLEXITY_ORDER = { grande: 3, media: 2, minima: 1 };
 const SOURCE_LABEL = { tarefa: 'Tarefa', reuniao: 'Reunião', ajuste: 'Ajuste' };
@@ -124,7 +125,12 @@ export default function MyAccountModal({ session, currentUserRole, onClose }) {
 
         <hr className="my-account-divider" />
 
-                <h4 className="admin-section-title">Aparência</h4>
+        <h4 className="admin-section-title">Google Workspace</h4>
+        <GoogleConnectionCard userEmail={session.user.email} />
+
+        <hr className="my-account-divider" />
+
+        <h4 className="admin-section-title">Aparência</h4>
         <p className="version-column-hint">Vale para este login em qualquer computador.</p>
         <ThemePicker />
 

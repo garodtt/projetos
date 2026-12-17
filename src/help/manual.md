@@ -305,6 +305,47 @@ Depois de faturar ou fechar a folha, o gestor fecha o mês. A partir daí, reabr
 
 Em Minha conta (o seu e-mail, no rodapé da barra lateral) aparecem as suas horas no mês e no total, por projeto, e os últimos lançamentos. Precisa do login vinculado a um recurso.
 
+## Google Drive e Meet
+
+Com a integração com o Google Workspace ligada pelo administrador, cada projeto pode ter uma pasta do Drive, e as reuniões do Google Meet chegam sozinhas para entrar no Diário com as horas de cada participante. Enquanto ela não estiver ligada, a aba Drive e as Atas do Meet mostram "pronta para ligar".
+
+### Conectar a sua conta Google
+
+1. Clique no seu e-mail, no rodapé da barra lateral, para abrir **Minha conta**.
+2. Em **Google Workspace**, clique em **Conectar Google** e autorize na janela do Google.
+3. A conta fica conectada: o sistema só **lê** o Drive e as reuniões do Meet. Em **Desconectar**, o acesso é removido no Google também.
+
+### Pasta do Drive do projeto
+
+1. No projeto, abra a aba **Drive**.
+2. Abra a pasta no Google Drive, copie o link do navegador, cole no campo e clique em **Ligar pasta**.
+3. A aba passa a listar os arquivos e subpastas, com tipo, quem alterou e quando. Clique numa subpasta para entrar e no caminho, no alto, para voltar; clique num arquivo para abrir no Drive.
+
+Todo mundo do projeto vê a pasta, mesmo sem acesso próprio a ela: a leitura usa a conta de quem ligou a pasta. Arquivos de reunião (ata do Gemini, transcrição, gravação) aparecem com o selo **Meet**.
+
+### Atas do Meet
+
+Quando uma reunião do Meet termina, ela chega em **Atas do Meet**, na barra lateral, em alguns minutos (ou na hora, em **Buscar reuniões agora**). Entram reuniões de 5 minutos ou mais em que alguém conectado organizou ou participou.
+
+| O que vem da reunião | De onde |
+| --- | --- |
+| Título, data, início e fim | Do Meet e do nome da ata do Gemini |
+| Duração | Do Meet (arredondada para 5 minutos) |
+| Participantes da empresa | Pessoas reconhecidas pelo e-mail (conta da empresa) ou pelo nome |
+| Externos | Quem não foi reconhecido, convidados de fora, anônimos e por telefone |
+| Resumo e próximas etapas | Da ata do Gemini ("Tomar notas com o Gemini"), se foi ligada |
+| Links | Ata do Gemini, transcrição e gravação |
+
+Para lançar uma reunião:
+
+1. Abra **Atas do Meet** e confira a reunião em **Para revisar**.
+2. Escolha o **projeto**. O sistema sugere quando o nome do projeto está no título da reunião ou quando a equipe de um projeto é a maioria dos participantes.
+3. Confira os **participantes da empresa** (cada um recebe a duração como horas) e os **externos** (não recebem horas). Alguém da empresa ficou como externo? Adicione em "+ Pessoa da empresa" e remova dos externos.
+4. Ajuste a **duração** e o **resumo**, se quiser.
+5. Clique em **Lançar no Diário**. A reunião entra em Atividades com o link **Ata do Meet**, e as horas entram para cada pessoa da empresa, como numa reunião registrada à mão.
+
+**Descartar** tira a reunião da caixa (para reuniões que não são de projeto). O aviso tem **Desfazer**, e a aba **Descartadas** tem **Voltar para revisão**. Quem vê cada ata: quem a trouxe, as pessoas da empresa que participaram e os gestores.
+
 ## Pessoas, áreas e administração
 
 O cadastro da equipe fica em Mais opções → Recursos (pessoas). Todos consultam; só admin e coordenador cadastram e editam.

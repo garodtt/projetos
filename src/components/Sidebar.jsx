@@ -7,7 +7,7 @@ import ProjectPickerModal from './ProjectPickerModal';
 import {
   FolderIcon, CalendarIcon, SearchIcon, TrashIcon, UsersIcon, AlertTriangleIcon,
   SettingsIcon, ArchiveIcon, UserCircleIcon, PlusIcon, CheckSquareIcon,
-  ChevronIcon, LogOutIcon, ClockIcon, DashboardIcon, HelpIcon, MoonIcon, SunIcon,
+  ChevronIcon, LogOutIcon, ClockIcon, DashboardIcon, HelpIcon, MoonIcon, SunIcon, VideoIcon,
 } from './icons/Icons';
 import { isDarkNow, setThemePref } from '../utils/theme';
 import { showAlert } from '../utils/dialog';
@@ -20,7 +20,7 @@ export default function Sidebar({
   projects, loading, pendingCounts, projectProgress, currentProjectId, onSelect, onNewProject,
   onOpenGlobalSchedule, onOpenFolderSchedule, isGlobalScheduleActive, activeFolderScheduleId,
   onOpenSearch, onOpenTrash, onOpenArchived, onOpenResources, onOpenConflicts, onOpenTeamHours,
-  onOpenHome, isHomeActive, onOpenHelp, pendingAdjustments = 0,
+  onOpenHome, isHomeActive, onOpenHelp, pendingAdjustments = 0, pendingMeet = 0, onOpenMeetInbox, showMeetInbox = false,
   resourceConflictProjectIds, isAdmin, onOpenAdminPanel, canSeeCompletions, onOpenCompletions, userEmail, onLogout, onOpenMyAccount,
 }) {
   const showToast = useToast();
@@ -172,7 +172,7 @@ export default function Sidebar({
         <button className="sidebar-icon-btn" onClick={toggleCollapsed} title="Expandir menu" aria-label="Expandir menu">
           <ChevronIcon direction="right" width={16} height={16} />
         </button>
-        <NotificationsBell onOpenProject={onSelect} onOpenTeamHours={onOpenTeamHours} variant="collapsed" />
+        <NotificationsBell onOpenProject={onSelect} onOpenTeamHours={onOpenTeamHours} onOpenMeetInbox={onOpenMeetInbox} variant="collapsed" />
         <button className={'sidebar-icon-btn' + (isHomeActive ? ' active' : '')} onClick={onOpenHome} title="Início" aria-label="Início"><DashboardIcon width={17} height={17} /></button>
         <button className="sidebar-icon-btn" onClick={() => onNewProject()} title="Novo projeto" aria-label="Novo projeto"><PlusIcon width={17} height={17} /></button>
         <button className="sidebar-icon-btn" onClick={() => setPickerOpen(true)} title="Projetos" aria-label="Projetos"><FolderIcon width={17} height={17} /></button>
@@ -192,6 +192,12 @@ export default function Sidebar({
           <ClockIcon width={17} height={17} />
           {pendingAdjustments > 0 && <span className="sidebar-dot" />}
         </button>
+        {showMeetInbox && (
+          <button className="sidebar-icon-btn sidebar-icon-btn-badged" onClick={onOpenMeetInbox} title="Atas do Meet" aria-label="Atas do Meet">
+            <VideoIcon width={17} height={17} />
+            {pendingMeet > 0 && <span className="sidebar-dot" />}
+          </button>
+        )}
         <button className="sidebar-icon-btn" onClick={onOpenConflicts} title="Conflitos" aria-label="Conflitos"><AlertTriangleIcon width={17} height={17} /></button>
         {isAdmin && (
           <button className="sidebar-icon-btn" onClick={onOpenAdminPanel} title="Administração" aria-label="Administração"><SettingsIcon width={17} height={17} /></button>
@@ -219,7 +225,7 @@ export default function Sidebar({
     <aside className="sidebar">
       <div className="sidebar-title-row">
         <span className="sidebar-title"><FolderIcon width={19} height={19} className="sidebar-title-icon" /> Projetos</span>
-        {!isMobile && <NotificationsBell onOpenProject={onSelect} onOpenTeamHours={onOpenTeamHours} />}
+        {!isMobile && <NotificationsBell onOpenProject={onSelect} onOpenTeamHours={onOpenTeamHours} onOpenMeetInbox={onOpenMeetInbox} />}
         <button className="sidebar-icon-btn sidebar-collapse-btn" onClick={toggleCollapsed} title="Recolher menu" aria-label="Recolher menu">
           <ChevronIcon direction="left" width={16} height={16} />
         </button>
@@ -248,6 +254,14 @@ export default function Sidebar({
               <span className="sidebar-count-badge" title={pendingAdjustments + ' ajuste(s) de horas esperando aprovação'}>{pendingAdjustments}</span>
             )}
           </button>
+          {showMeetInbox && (
+            <button className="sidebar-icon-row-btn sidebar-schedule-general-btn" data-tour="meet-inbox" onClick={onOpenMeetInbox}>
+              <VideoIcon width={16} height={16} /> Atas do Meet
+              {pendingMeet > 0 && (
+                <span className="sidebar-count-badge" title={pendingMeet + ' reunião(ões) esperando revisão'}>{pendingMeet}</span>
+              )}
+            </button>
+          )}
         </nav>
 
         <button type="button" className="sidebar-tools-toggle" data-keep-nav data-tour="more-options" aria-expanded={toolsOpen} onClick={() => setToolsOpen(o => !o)}>

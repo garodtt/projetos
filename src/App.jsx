@@ -9,6 +9,7 @@ import ErrorBoundary from './components/ErrorBoundary';
 import NotificationsBell from './components/NotificationsBell';
 import useMediaQuery from './hooks/useMediaQuery';
 import { adoptProfileTheme } from './utils/theme';
+import { isGoogleConfigured } from './lib/google';
 import Spinner from './components/Spinner';
 import { CurrentUserProvider } from './lib/currentUser';
 import ModalSuspense, { InlineSuspense } from './components/ModalSuspense';
@@ -27,6 +28,7 @@ const TeamHoursModal = lazy(() => import('./components/TeamHoursModal'));
 const MyAccountModal = lazy(() => import('./components/MyAccountModal'));
 const CombinedScheduleView = lazy(() => import('./components/schedule/CombinedScheduleView'));
 const ManualView = lazy(() => import('./components/ManualView'));
+const MeetInboxModal = lazy(() => import('./components/MeetInboxModal'));
 const HomeDashboard = lazy(() => import('./components/HomeDashboard'));
 const HelpCenterModal = lazy(() => import('./components/HelpCenterModal'));
 
@@ -166,6 +168,22 @@ export default function App() {
     setPendingAdjustments(count || 0);
   }, [currentUserRole]);
   useEffect(() => { if (session) refreshPendingAdjustments(); }, [session, refreshPendingAdjustments]);
+
+  // Atas do Meet esperando revisão (as que esta pessoa pode ver).
+  const [pendingMeet, setPendingMeet] = useState(0);
+  const [meetInboxOpen, setMeetInboxOpen] = useState(false);
+  const refreshPendingMeet = useCallback(async () => {
+    const { count, error } = await supabase.from('meet_imports').select('id', { count: 'exact', head: true }).eq('status', 'pendente');
+    setPendingMeet(error ? 0 : (count || 0));
+  }, []);
+  useEffect(() => {
+    if (!session) return undefined;
+    refreshPendingMeet();
+    const on = () => refreshPendingMeet();
+    window.addEventListener('gp:meet-inbox-changed', on);
+    window.addEventListener('focus', on);
+    return () => { window.removeEventListener('gp:meet-inbox-changed', on); window.removeEventListener('focus', on); };
+  }, [session, refreshPendingMeet]);
 
   // Tour guiado (carregado só quando usado) e central de ajuda.
   const isManagerRole = currentUserRole === 'admin' || currentUserRole === 'coordenador';
@@ -342,7 +360,7 @@ export default function App() {
           <MenuIcon width={20} />
         </button>
         <span className="mobile-topbar-title">{mobileTitle}</span>
-        {isMobile && <NotificationsBell variant="topbar" onOpenProject={selectProject} onOpenTeamHours={() => setTeamHoursOpen(true)} />}
+        {isMobile && <NotificationsBell variant="topbar" onOpenProject={selectProject} onOpenTeamHours={() => setTeamHoursOpen(true)} onOpenMeetInbox={() => setMeetInboxOpen(true)} />}
         <button type="button" className="mobile-topbar-btn" onClick={() => setSearchModalOpen(true)} aria-label="Buscar">
           <SearchIcon width={19} />
         </button>
@@ -371,6 +389,9 @@ export default function App() {
         onOpenHelp={() => setHelpTopic('inicio')}
         onOpenTeamHours={() => setTeamHoursOpen(true)}
         pendingAdjustments={pendingAdjustments}
+        pendingMeet={pendingMeet}
+        showMeetInbox={isGoogleConfigured || pendingMeet > 0}
+        onOpenMeetInbox={() => setMeetInboxOpen(true)}
         onOpenConflicts={() => setConflictsModalOpen(true)}
         isAdmin={currentUserRole === 'admin'}
         onOpenAdminPanel={() => setAdminPanelOpen(true)}
@@ -510,6 +531,15 @@ export default function App() {
 
       {myAccountOpen && (
         <ModalSuspense><MyAccountModal session={session} currentUserRole={currentUserRole} onClose={() => setMyAccountOpen(false)} /></ModalSuspense>
+      )}
+
+      {meetInboxOpen && (
+        <ModalSuspense><MeetInboxModal
+          projects={projects}
+          onClose={() => { setMeetInboxOpen(false); refreshPendingMeet(); }}
+          onChanged={() => { refreshPendingMeet(); window.dispatchEvent(new CustomEvent('gp:notifications-refresh')); }}
+          onOpenMyAccount={() => setMyAccountOpen(true)}
+        /></ModalSuspense>
       )}
 
       {helpTopic && (

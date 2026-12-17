@@ -229,6 +229,11 @@ $$;
 -- ------------------------------------------------------------
 -- Limpeza TOTAL (ver aviso no topo)
 -- ------------------------------------------------------------
+-- caixa de atas do Meet (se a integração com o Google já foi instalada);
+-- a conexão Google de cada pessoa (google_connections) é mantida.
+do $$ begin
+  if to_regclass('public.meet_imports') is not null then delete from public.meet_imports; end if;
+end $$;
 delete from public.projects;            -- cascata: quadro, cards, atividades, cronograma, horas, ajustes...
 delete from public.audit_log;
 delete from public.completions;

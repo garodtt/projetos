@@ -21,6 +21,7 @@ Sistema web para organizar projetos de desenvolvimento (freelancer ou equipe peq
 - **Início com Minhas tarefas** — painel do mês com sinais de atenção e a lista das tarefas abertas de quem está logado, concluídas com um clique (com Desfazer); num sistema novo, uma lista de primeiros passos guia a configuração.
 - **Avisos** — sino com horas de reunião recebidas, ajustes revisados e tarefas vencendo; para gestores, ajustes a aprovar e mês anterior em aberto.
 - **Duplicar projeto** — use um projeto como modelo: tarefas, horas, recursos, dependências e equipe copiados, com o cronograma deslocado para a nova data de início.
+- **Google Workspace (Drive e Meet)** — pasta do Drive em cada projeto (aba Drive, com subpastas) e reuniões do Meet chegando em "Atas do Meet" com duração, participantes e ata do Gemini, para lançar no Diário com as horas. Pronta para ligar: veja [`docs/google-workspace.md`](docs/google-workspace.md).
 - **Manual do usuário no sistema** — página com índice, busca, link por seção e impressão/PDF (Ajuda e tour › Manual completo). O texto fica em `src/help/manual.md`.
 - **Celular e atalhos** — barra superior com menu em gaveta, busca (Ctrl + K em qualquer tela) e avisos; tour guiado e central de ajuda.
 - **Busca, lixeira e arquivamento** — encontre qualquer coisa no sistema com a busca global (projetos, atividades, cards, tarefas de cronograma — inclusive por recurso alocado — e diagramas), recupere itens excluídos por engano na lixeira antes que sumam de vez, e arquive projetos concluídos sem apagar nada.
@@ -159,7 +160,7 @@ Acesse o endereço mostrado no terminal (geralmente `http://localhost:5173`).
 1. Suba o projeto para um repositório no GitHub (o `.env` não vai junto, por design).
 2. Na Netlify: **Add new site → Import from Git** → selecione o repositório.
 3. Build command: `npm run build` — Publish directory: `dist` (já configurado em `netlify.toml`).
-4. Em **Site settings → Environment variables**, adicione `VITE_SUPABASE_URL` e `VITE_SUPABASE_ANON_KEY` com os valores reais.
+4. Em **Site settings → Environment variables**, adicione `VITE_SUPABASE_URL` e `VITE_SUPABASE_ANON_KEY` com os valores reais (e, para a integração com o Google, `VITE_GOOGLE_CLIENT_ID` — veja `docs/google-workspace.md`).
 5. Faça o deploy (ou redeploy, se as variáveis foram adicionadas depois do primeiro build).
 
 ## Segurança e permissões

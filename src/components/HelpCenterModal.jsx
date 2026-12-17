@@ -5,13 +5,13 @@ import { topicsForRole, topicText } from '../help/helpContent';
 import { slugify } from '../help/manualSlug';
 import {
   CompassIcon, DashboardIcon, FolderIcon, MeetingIcon, KanbanIcon, GanttIcon, ClockIcon, InboxIcon, LockIcon,
-  UsersIcon, CalendarIcon, SearchIcon, HelpIcon, XIcon, InfoIcon, AlertTriangleIcon, BookIcon,
+  UsersIcon, CalendarIcon, SearchIcon, HelpIcon, XIcon, InfoIcon, AlertTriangleIcon, BookIcon, VideoIcon,
 } from './icons/Icons';
 
 const ICONS = {
   compass: CompassIcon, dashboard: DashboardIcon, folder: FolderIcon, meeting: MeetingIcon, kanban: KanbanIcon,
   gantt: GanttIcon, clock: ClockIcon, inbox: InboxIcon, lock: LockIcon, users: UsersIcon, calendar: CalendarIcon,
-  search: SearchIcon, help: HelpIcon,
+  search: SearchIcon, help: HelpIcon, video: VideoIcon,
 };
 
 // Central de ajuda: o manual dentro do sistema, por assunto, com busca.
@@ -22,6 +22,7 @@ const MANUAL_SECTION = {
   kanban: 'Quadro de tarefas (Kanban)', cronograma: 'Cronograma (Gantt)', horas: 'Horas da equipe', ajustes: 'Horas da equipe',
   fechamento: 'Horas da equipe', recursos: 'Pessoas, áreas e administração', permissoes: 'Papéis e permissões',
   calendario: 'Cronograma (Gantt)', atalhos: 'Primeiro acesso', faq: 'Perguntas frequentes',
+  google: 'Google Drive e Meet',
 };
 
 export default function HelpCenterModal({ initialTopic = 'inicio', onClose, onStartTour, onOpenManual }) {

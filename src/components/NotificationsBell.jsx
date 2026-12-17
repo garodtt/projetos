@@ -4,7 +4,7 @@ import { supabase } from '../lib/supabaseClient';
 import { useCurrentUser } from '../lib/currentUser';
 import { formatDate, localDateString, todayLocal } from '../utils/format';
 import { formatHours } from '../utils/resources';
-import { BellIcon, AlertTriangleIcon, MeetingIcon, InboxIcon, CircleCheckIcon, LockIcon, CalendarRangeIcon, XIcon } from './icons/Icons';
+import { BellIcon, AlertTriangleIcon, MeetingIcon, InboxIcon, CircleCheckIcon, LockIcon, CalendarRangeIcon, XIcon, VideoIcon } from './icons/Icons';
 
 const SEEN_KEY = 'gp_notifications_seen_at';
 const MONTHS = ['janeiro', 'fevereiro', 'março', 'abril', 'maio', 'junho', 'julho', 'agosto', 'setembro', 'outubro', 'novembro', 'dezembro'];
@@ -89,6 +89,20 @@ async function loadNotifications({ userId, isManager }) {
       });
     });
 
+  // Atas do Meet esperando revisão (as que esta pessoa pode ver).
+  const { data: meet } = await supabase.from('meet_imports').select('id, title, created_at').eq('status', 'pendente').order('created_at', { ascending: false }).limit(20);
+  if (meet?.length) {
+    items.push({
+      id: 'meet-' + meet[0].id,
+      tone: 'info',
+      icon: <VideoIcon width={15} />,
+      title: meet.length === 1 ? `Ata do Meet para revisar: ${meet[0].title || 'reunião'}` : `${meet.length} atas do Meet para revisar`,
+      detail: 'Escolha o projeto e lance no Diário',
+      at: meet[0].created_at,
+      action: { kind: 'meetInbox' },
+    });
+  }
+
   if (isManager) {
     const pending = pendRes?.data || [];
     if (pending.length) {
@@ -119,7 +133,7 @@ async function loadNotifications({ userId, isManager }) {
   return items.sort((a, b) => String(b.at).localeCompare(String(a.at)));
 }
 
-export default function NotificationsBell({ onOpenProject, onOpenTeamHours, variant = 'sidebar' }) {
+export default function NotificationsBell({ onOpenProject, onOpenTeamHours, onOpenMeetInbox, variant = 'sidebar' }) {
   const { userId, isManager } = useCurrentUser();
   const [items, setItems] = useState([]);
   const [open, setOpen] = useState(false);
@@ -173,6 +187,7 @@ export default function NotificationsBell({ onOpenProject, onOpenTeamHours, vari
     setOpen(false);
     if (item.action?.kind === 'project') onOpenProject?.(item.action.projectId, item.action.tab);
     else if (item.action?.kind === 'teamHours') onOpenTeamHours?.();
+    else if (item.action?.kind === 'meetInbox') onOpenMeetInbox?.();
   }
 
   return (

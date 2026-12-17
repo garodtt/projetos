@@ -4,12 +4,13 @@ const ProjectModal = lazy(() => import('./ProjectModal'));
 const ProjectVersionModal = lazy(() => import('./ProjectVersionModal'));
 const DuplicateProjectModal = lazy(() => import('./DuplicateProjectModal'));
 import ProjectHistoryTab from './ProjectHistoryTab';
-import { FileTextIcon, HistoryIcon, MeetingIcon, KanbanIcon, GanttIcon, PrinterIcon, CopyIcon } from './icons/Icons';
+import { FileTextIcon, HistoryIcon, MeetingIcon, KanbanIcon, GanttIcon, PrinterIcon, CopyIcon, DriveIcon } from './icons/Icons';
 import ActivitiesTab from './activities/ActivitiesTab';
 import TasksTab from './tasks/TasksTab';
 import ScheduleTab from './schedule/ScheduleTab';
 import Spinner from './Spinner';
-import ModalSuspense from './ModalSuspense';
+import ModalSuspense, { InlineSuspense } from './ModalSuspense';
+const DriveTab = lazy(() => import('./drive/DriveTab'));
 
 // Uma instância disso existe por aba de projeto aberta — cada uma mantém
 // sua própria sub-aba ativa (Atividades/Tarefas/Cronograma), scroll, etc,
@@ -103,6 +104,7 @@ export default function ProjectView({
         <button data-tour="tab-activities" className={'tab-btn' + (activeTab === 'activities' ? ' active' : '')} onClick={() => setActiveTab('activities')}><MeetingIcon width={15} /> Atividades</button>
         <button data-tour="tab-kanban" className={'tab-btn' + (activeTab === 'kanban' ? ' active' : '')} onClick={() => setActiveTab('kanban')}><KanbanIcon width={15} /> Tarefas</button>
         <button data-tour="tab-schedule" className={'tab-btn' + (activeTab === 'schedule' ? ' active' : '')} onClick={() => setActiveTab('schedule')}><GanttIcon width={15} /> Cronograma</button>
+        <button data-tour="tab-drive" className={'tab-btn' + (activeTab === 'drive' ? ' active' : '')} onClick={() => setActiveTab('drive')}><DriveIcon width={15} /> Drive</button>
         {currentUserRole === 'admin' && (
           <button className={'tab-btn' + (activeTab === 'history' ? ' active' : '')} onClick={() => setActiveTab('history')}><HistoryIcon width={14} height={14} /> Histórico</button>
         )}
@@ -129,6 +131,11 @@ export default function ProjectView({
       </div>
       <div className={'panel' + (activeTab === 'schedule' ? ' active' : '')}>
         <ScheduleTab projectId={projectId} projectName={currentProject.name} onResourcesChanged={onResourcesChanged} onDataChanged={onDataChanged} />
+      </div>
+      <div className={'panel' + (activeTab === 'drive' ? ' active' : '')}>
+        {activeTab === 'drive' && (
+          <InlineSuspense><DriveTab project={currentProject} active={activeTab === 'drive'} onProjectSaved={loadProject} /></InlineSuspense>
+        )}
       </div>
       {currentUserRole === 'admin' && (
         <div className={'panel' + (activeTab === 'history' ? ' active' : '')}>

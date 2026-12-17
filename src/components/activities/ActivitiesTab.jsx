@@ -10,7 +10,7 @@ import Spinner from '../Spinner';
 import { useToast } from '../Toast';
 import { StorageImage, StorageLink } from '../StorageFile';
 import ModalSuspense from '../ModalSuspense';
-import { PaperclipIcon, FileDownIcon } from '../icons/Icons';
+import { PaperclipIcon, FileDownIcon, ExternalLinkIcon } from '../icons/Icons';
 import { MeetingIcon } from '../icons/Icons';
 import EmptyState, { HelpLink } from '../EmptyState';
 
@@ -110,6 +110,11 @@ export default function ActivitiesTab({ projectId, projectName, currentUserId, o
               {a.title && <strong className="activity-card-title">{a.title}</strong>}
               {renderAttachmentsPreview(a.attachments)}
               <p>{a.description}</p>
+              {a.source_url && (
+                <a className="activity-source-link" href={a.source_url} target="_blank" rel="noreferrer" onClick={e => e.stopPropagation()}>
+                  <ExternalLinkIcon width={13} /> Ata do Meet (Google Docs)
+                </a>
+              )}
             </div>
           ))}
         </div>
